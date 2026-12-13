@@ -102,10 +102,13 @@ If a send is policy-gated for approval, inspect the reason with `ft why` or `ft 
 3. For rate-limited/context-full panes, send a recovery command (e.g. `/compact`) with `--verify-submit --wait-for` or intervene via `ft intervene`.
 4. Never send `/exit` blindly while work is uncommitted; verify `git status` / Beads closeout first.
 
-## Multi-Machine Domains & Smart Clipboard
+## Multi-Machine Domains, Policy Defaults & Smart Clipboard
 
 - GUI config: `~/.config/frankenterm/frankenterm.toml` (`devbox` & `conference1` use native `WezTerm` mux; `sweet` & `conference1-ssh` use `None`).
 - Machine themes & mobile export: `~/.config/frankenterm/machines.toml` (`ft mobile show`, `ft mobile export`).
+- Policy config (`ft.toml`, mode `0600`):
+  - Precedence: `$FT_WORKSPACE/.ft/ft.toml` overrides `~/.config/ft/ft.toml` (Linux) / `~/Library/Application Support/ft/ft.toml` (macOS).
+  - Operator fleet default (canonical template in `skillbox-config/templates/frankenterm/ft.toml`, applied on Mac, `devbox`, and `conference1`): `safety.require_prompt_active = false`, `safety.block_recent_gap = false`, `safety.block_alt_screen = false`, plus a `deny-prod-domains` rule blocking `sweet` and `ssh:sweet-potato-prod`. Destructive Command Guard (`[safety.command_gate]`), Trauma Guard, and rate limits stay enabled.
 - Image/screenshot paste across domains: `ft-smart-paste [--pane <id>] [--dry-run]` transfers Mac clipboard images to the owning SSH domain via `clipboard-artifact-receive` and injects the remote path with `ft send --no-newline`.
 
 ## Stop Conditions
@@ -122,7 +125,7 @@ When a prerequisite is unavailable, fail closed or degrade explicitly without fa
 
 - **Watcher daemon (`ft watch`) not running:** `ft robot state`, `ft send`, `ft get-text`, and `frankenterm-gui cli spawn` still work directly against the mux; report that pattern detection (`ft events`) and scrollback FTS (`ft search`) are degraded until `ft watch` is started.
 - **Remote mux server unreachable or version-skewed:** For `conference1-wsl` or `devbox`, report the exact `ft doctor --json` / `robot.mux_version_skew` error; do not silently spawn nested `tmux`. Only plain SSH (`multiplexing = "None"`, e.g. `conference1-ssh` or `sweet`) is permitted as an explicit non-mux fallback for one-off diagnostics.
-- **OSC 133 shell markers absent:** `ft robot send` may require explicit approval or fall back to composer detection; run `ft setup shell --apply` on the target host rather than bypassing policy gates.
+- **OSC 133 shell markers absent or pane unwatched (`unknown_pane`):** With the fleet default `ft.toml`, watched panes allow non-destructive `ft robot send` without idle OSC 133 prompts while still gating destructive commands via DCG. However, `ft robot send` still fails closed with `policy.alt_screen_unknown` on panes not observed by `ft watch` (`unknown_pane`), even when `block_alt_screen = false`. Align `ft watch` to the active mux socket, or use `ft send <PANE_ID> "<prompt>" --verify-submit` (which still enforces DCG and rate limits) rather than disabling DCG.
 
 ## Verification & Closeout
 

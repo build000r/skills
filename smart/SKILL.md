@@ -75,7 +75,7 @@ Defer pack abstractions. If the same skill chain repeats across real runs, captu
 the evidence and tighten `skill-scope.yaml` or the relevant skill docs later;
 until then, activate individual skills through `sbp`.
 
-Any swarm or NTM-coordinated work must route through `vibing-with-ntm`. Any
+Any terminal swarm or pane-coordinated work must route through `frankenterm` (`ft`). Any
 large-ish, UI-facing, multi-file, naturally parallel, or review-sensitive task
 must route through `divide-and-conquer` before parallel execution. For UI,
 design/UX, visual, or ambiguous review-heavy work, use the explicit Grok lane
@@ -134,13 +134,13 @@ tending panes. When the chosen move requires parallel execution, route it to
 - `divide-and-conquer` owns the Beads graph, write-scope split, model route,
   `projects_base` / session-root preflight, worker claims, and final
   integration review.
-- `vibing-with-ntm` owns the live operator loop after a swarm exists: liveness
+- `frankenterm` (`ft`) owns the live operator loop after a swarm exists: liveness
   checks, rate-limit truth, stuck-pane recovery, queue-dry, convergence, and
   anti-pattern handling.
 - `smart` may require a detached or fresh-eyes review as part of the goal, but
   the execution skill decides the worker/reviewer route and verifies the result.
-- Do not recommend a raw `ntm spawn` implementation wave from `/smart` unless
-  the task is specifically about NTM itself. Use `/divide-and-conquer` for real
+- Do not recommend a raw `frankenterm-gui cli spawn` implementation wave from `/smart` unless
+  the task is specifically about FrankenTerm itself. Use `/divide-and-conquer` for real
   implementation so repo root, model choice, Beads state, and completion proof
   are owned by the execution layer.
 
@@ -213,7 +213,7 @@ one-line recommendation when these steps can carry the user further.
 3. **Pursue the goal.** Begin executing the ready frontier instead of handing the
    sequence back as advice. Route bounded single changes to direct local work;
    route large-ish, multi-file, UI-facing, parallel, or review-sensitive slices
-   through `/divide-and-conquer` (with `/vibing-with-ntm` for any swarm), honoring
+   through `/divide-and-conquer` (with `/frankenterm` for any terminal swarm), honoring
    the Orchestration Boundary below. Drive the Smart Loop Frame until the success
    criteria are met, passing the Completion Gate
    (`validate -> commit -> reality-check-for-project`) before claiming completion,
@@ -383,7 +383,7 @@ back the first executable step. Enter explicit multi-iteration loop mode when th
 user asks to continue, keep going, iterate for `N` rounds, or steer toward a
 higher-level goal until a concrete success condition is met.
 
-For high-altitude loops, `loop_goal` and `success_criteria` describe the end vision. Example: `a well-maintained, performant codebase` can be the goal while `/describe`, `/reproduce`, `/crap`, `/mutate`, `/testing-metamorphic`, `/profiling-software-performance`, `/extreme-software-optimization`, `/divide-and-conquer`, and `/vibing-with-ntm` are the iteration routes. A low-hanging-fruit fix can complete the iteration, not the whole loop, unless the final proof and completion gate also pass.
+For high-altitude loops, `loop_goal` and `success_criteria` describe the end vision. Example: `a well-maintained, performant codebase` can be the goal while `/describe`, `/reproduce`, `/crap`, `/mutate`, `/testing-metamorphic`, `/profiling-software-performance`, `/extreme-software-optimization`, `/divide-and-conquer`, and `/frankenterm` are the iteration routes. A low-hanging-fruit fix can complete the iteration, not the whole loop, unless the final proof and completion gate also pass.
 
 ### Question Resolution Rule
 
@@ -436,10 +436,10 @@ For every `/smart` invocation:
 - Use `/divide-and-conquer` when an iteration is large-ish, UI-facing,
   multi-file, naturally parallel, review-sensitive, or expands into a multi-node
   implementation slice that benefits from a Beads-backed ready frontier.
-- Use `vibing-with-ntm` when external NTM panes need tending or recovery.
+- Use `frankenterm` (`ft`) when external terminal panes need tending or recovery.
   Selected native agents use their tracked harness. External coordination uses
   `low`; planning and final authority use `high`, with each returned route intact.
-- Use `ntm` directly only when orchestration itself is the task. For ordinary
+- Use `ft` directly only when terminal orchestration itself is the task. For ordinary
   execution waves, route through `/divide-and-conquer` so Beads remain
   authoritative.
 - Honor explicit native-agent selection and retain capable visual review for
@@ -511,7 +511,7 @@ Your answer can (but doesn't have to) recommend invoking a sibling skill as the 
 | Multi-repo feature needs coordination | `/domain-planner` — plan the slice across repos |
 | A planned slice is ready to build | `/divide-and-conquer` — run the accepted plan through Beads, with `domain-scaffolder` as the worker skill |
 | Work is in flight and needs a status check | `/domain-reviewer` — audit progress against plan |
-| Complex or long-running implementation needs orchestrated execution | `/divide-and-conquer` — execute the ready frontier as an NTM-backed wave swarm |
+| Complex or long-running implementation needs orchestrated execution | `/divide-and-conquer` — execute the ready frontier as a FrankenTerm-backed wave swarm |
 | Bug fix or feature lacks clear "done" criteria | `/describe` — define pass/fail test cases first |
 | The local dev environment may be the real failure | `/dev-sanity` — run the configured local health checks first |
 | Changes are ready but uncommitted | `/commit` — clean, logical commit batches |

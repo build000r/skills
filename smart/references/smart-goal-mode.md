@@ -183,7 +183,7 @@ Example:
   fruit, then route through `/describe`, `/reproduce`, `/crap`, `/mutate`,
   `/testing-metamorphic`, `/profiling-software-performance`,
   `/extreme-software-optimization`, `/divide-and-conquer`, or
-  `/vibing-with-ntm` as the evidence demands.
+  `/frankenterm` as the evidence demands.
 
 ## Adjacent-Concern Sweep
 

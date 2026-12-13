@@ -1,7 +1,7 @@
 # build000r/skills
 
 <p align="center">
-  <img alt="Catalog" src="https://img.shields.io/badge/catalog-44_skills-111111?style=for-the-badge" />
+  <img alt="Catalog" src="https://img.shields.io/badge/catalog-48_skills-111111?style=for-the-badge" />
   <img alt="Works with Claude Code, Codex, and Cursor" src="https://img.shields.io/badge/agents-Claude_Code%20%7C%20Codex%20%7C%20Cursor-2f6feb?style=for-the-badge" />
   <img alt="Licensing is skill-specific" src="https://img.shields.io/badge/license-skill--specific-6b7280?style=for-the-badge" />
 </p>
@@ -67,7 +67,9 @@ cd skills
 ./scripts/link-skills.sh
 
 # Add a private client overlay for skills that need local context
-# Create skillbox-config/clients/my-portfolio/overlay.yaml with your project paths
+# (writes ~/repos/skillbox-config/clients/my-portfolio/overlay.yaml, then fill in your project paths)
+python3 skill-issue/scripts/manage_overlays.py --config-root ~/repos/skillbox-config/clients \
+  create --client-id my-portfolio --cwd ~/repos
 
 # If you use the sibling clawgs repo locally, install and verify it separately
 ../clawgs/scripts/install.sh
@@ -146,11 +148,14 @@ contain `SKILL.md`. You can install one skill, a lane, or the full catalog.
 | [`mutate`](./mutate/) | Runs mutation testing and triages surviving mutants |
 | [`oss-doc-audit`](./oss-doc-audit/) | Audits public docs for drift, grades OSS readiness, and builds ranked cleanup queues |
 | [`prompt-reviewer`](./prompt-reviewer/) | Scores prompting quality from Claude/Codex session history |
+| [`reframe`](./reframe/) | Teaches the expert terms for what you are building and rewrites your description with them (explicit `/reframe` only) |
 | [`reproduce`](./reproduce/) | Uses a command-first QA ladder before handing testing back |
+| [`scope-pruner`](./scope-pruner/) | Judges features against the project vision and recommends keep, sharpen, park, or cut |
 | [`skill-issue`](./skill-issue/) | Creates, validates, improves, and packages skills |
 | [`skill-registry-usage-audit`](./skill-registry-usage-audit/) | Audits skill manifests, skill-repos.yaml, SBP/MCP visibility, bundles, and placement scope |
 | [`skillbox-quickstart`](./skillbox-quickstart/) | Assesses environments and provisions working skillbox setups |
 | [`smart`](./smart/) | Chooses the single highest-leverage next move or goal contract from repo evidence |
+| [`suite-refactoring`](./suite-refactoring/) | Moves a test suite from a serial baseline toward safe parallelism without weakening assertions |
 | [`wiki`](./wiki/) | Maintains a Karpathy-style LLM Wiki in an Obsidian vault |
 | [`wiki-dry`](./wiki-dry/) | Applies DRY refactoring to wiki concepts and skill bundles |
 | [`wiki-duel`](./wiki-duel/) | Runs adversarial idea generation grounded in wiki context |
@@ -255,6 +260,7 @@ human re-enters only for ambiguity, risk, or escalation
 
 | Skill | What it does |
 | --- | --- |
+| [`amp-orb`](./amp-orb/) | Launches, continues, and polls Amp Orb (E2B cloud sandbox) threads and delivers files to them |
 | [`deploy`](./deploy/) | Deploys, debugs, and operates multi-service infrastructure with mode-driven safety rails |
 | [`hire-human-operator`](./hire-human-operator/) | Decides when to book the human operator for expert help |
 | [`spaps-feedback`](./spaps-feedback/) | Pulls and triages user-reported issues from the SPAPS platform |
@@ -265,7 +271,7 @@ human re-enters only for ambiguity, risk, or escalation
 | Skill | What it does |
 | --- | --- |
 | [`chart-crimes`](./chart-crimes/) | Builds persuasion-forward charts that keep underlying numbers honest |
-| [`deep-research-prompt`](./deep-research-prompt/) | Builds Oracle-ready Deep Research and image-creation prompts for external research tools, ChatGPT image generation, visual reference sheets, and "make a prompt for another agent" handoffs |
+| [`deep-research-prompt`](./deep-research-prompt/) | Builds Oracle-ready Deep Research and image-creation prompts for external research tools, ChatGPT image generation, visual reference sheets, and "make a prompt for another agent" handoffs; its bundled scripts can also ask GPT-5 Pro directly and execute Deep Research runs |
 | [`mmdx`](./mmdx/) | Authors, encodes, stacks, and previews Mermaid/MMDX diagrams |
 | [`project-status-mmdx`](./project-status-mmdx/) | Builds and updates repo-local linked MMDX "where are we" project-status stacks, then publishes them to the operator's mmdx account |
 | [`remotion`](./remotion/) | Encodes practical Remotion guidance for React video work and SVG-first motion architecture |
@@ -387,6 +393,9 @@ source directories are the install surface.
 | `npx skills add build000r/skills -s <skill>` | Installs one named skill | `npx skills add build000r/skills -s describe` |
 | `./scripts/link-skills.sh` | Symlinks top-level skills from a local checkout into Claude and Codex | `./scripts/link-skills.sh` |
 | `./scripts/link-skills.sh /path/to/skills` | Links a different checkout path explicitly | `./scripts/link-skills.sh ~/repos/skills` |
+| `./scripts/link-skills.sh --skill <skill>` | Links only one skill | `./scripts/link-skills.sh --skill describe` |
+| `./scripts/link-skills.sh --replace-copies` | Moves existing non-symlink installs to `NAME.bak.TIMESTAMP`, then links | `./scripts/link-skills.sh --replace-copies` |
+| `python3 skill-issue/scripts/manage_overlays.py <cmd>` | Lists, validates, creates, or matches client overlays (`list`, `validate`, `create`, `match`, `migrate`) | `python3 skill-issue/scripts/manage_overlays.py match --cwd ~/repos/my-project` |
 | `../clawgs/scripts/install.sh` | Installs the sibling `clawgs` helper app | `../clawgs/scripts/install.sh` |
 | `../clawgs/scripts/check.sh` | Verifies the sibling `clawgs` install | `../clawgs/scripts/check.sh` |
 | `python3 skill-issue/scripts/package_skill.py <skill> ./dist` | Builds a local `.skill` package | `python3 skill-issue/scripts/package_skill.py describe ./dist` |
@@ -398,7 +407,9 @@ There is no single repo-wide config file.
 
 Most skills are usable immediately after install. The ones that need private
 local knowledge use skillbox client overlays, defined in
-`skillbox-config/clients/{client}/overlay.yaml`.
+`skillbox-config/clients/{client}/overlay.yaml` in the current directory or any
+parent. The overlay whose `client.context.cwd_match` is the longest prefix of
+the current directory wins.
 
 Example client overlay:
 
@@ -406,26 +417,24 @@ Example client overlay:
 # skillbox-config/clients/my-portfolio/overlay.yaml
 
 # Example private overlay for skills that need repo or portfolio context.
-
-cwd_match: ~/repos
-
-scan_roots:
-  - ~/repos
-
-repo_ownership:
-  product-repo:
-    path: ~/repos/product-repo
-    owns: [auth, billing, admin tooling]
-    prefer_for: [API changes, schema changes]
-  marketing-repo:
-    path: ~/repos/marketing-repo
-    owns: [landing pages, website copy]
-    prefer_for: [presentation and content work]
-
-shared_rules:
-  - Prefer the skills repo for reusable agent workflows and developer tooling.
-  - Keep private domains, credentials, server notes, and customer context here.
+version: 1
+client:
+  id: my-portfolio
+  label: My Portfolio
+  default_cwd: ~/repos
+  repos:
+    - id: product-repo
+      path: ~/repos/product-repo
+    - id: marketing-repo
+      path: ~/repos/marketing-repo
+  context:
+    cwd_match:
+      - ~/repos
 ```
+
+Skill-specific settings live under `client.context` (for example `plans`,
+`deploy`, or `oracle`). Check an overlay root with
+`python3 skill-issue/scripts/manage_overlays.py --config-root <clients-dir> validate`.
 
 Skills that commonly rely on client overlays include:
 
@@ -457,8 +466,8 @@ Skills that commonly rely on client overlays include:
              |                |                 |
              v                v                 v
       references/        scripts/         assets/ or app code
-   templates, docs    install/check      runtime kits, Rust app,
-   examples, guides   helpers, glue      embedded child skills
+   templates, docs    install/check      templates and
+   examples, guides   helpers, glue      helper scripts
              \                |                 /
               \               |                /
                +--------------+----------------+
@@ -486,6 +495,10 @@ some-skill/
 └── assets/
 ```
 
+`_shared/` is not a skill. It holds references (such as the Beads and
+orchestration contracts) and helper scripts that `divide-and-conquer`, the
+`domain-*` skills, and `ssh-info` link to.
+
 ### App-Backed Skill Repo
 
 `clawgs` now lives as a sibling repo at `../clawgs/`:
@@ -511,13 +524,14 @@ developer's local checkout.
 
 The script intentionally skips non-symlink targets in `~/.claude/skills/` or
 `~/.codex/skills/`. Rename or remove the existing directory, then run the
-script again.
+script again, or rerun it with `--replace-copies` to move the existing copy to
+`NAME.bak.TIMESTAMP` first.
 
 ### A skill asks for a client overlay I do not have
 
 Create a client overlay at `skillbox-config/clients/{client}/overlay.yaml`
 and fill in your private context. Some skills ship a `references/mode-template.md`
-that shows the expected fields.
+that shows the expected fields (several still describe the older `modes/` layout).
 
 ### An app-backed skill still does not work after linking
 

@@ -71,7 +71,7 @@ The shared auth/payments/identity service (`{auth_packages_root}` from the clien
 2. Flag unrequested compatibility mechanics (legacy endpoints, dual routing, adapter layers, shadow write/read paths) as scope violations.
 3. If production data is affected, require a dedicated DB transition section with backup, raw `psql` execution plan, transactional/idempotent safety, verification, and rollback.
 
-- **Audit:** Autonomous audit→fix→retire loop — runs worker phases through `/divide-and-conquer`/NTM, repairs material findings, then closes accepted work
+- **Audit:** Autonomous audit→fix→retire loop — runs worker phases through `/divide-and-conquer` + FrankenTerm (`ft`), repairs material findings, then closes accepted work
 - **Retire:** Investigate completed slices, categorize user stories, clean up bloat
 - **Retire-Session:** Roll DONE session plans into domain COMPLETED.md files, archive originals
 
@@ -87,7 +87,7 @@ no new report file or mandatory repeated review is implied.
 
 This skill requires a worker substrate for audit, re-review, and fix phases:
 
-- **Default:** `divide-and-conquer` + `vibing-with-ntm` for worker dispatch,
+- **Default:** `divide-and-conquer` + `frankenterm` (`ft`) for worker dispatch,
   reservations, monitoring, collection, and fresh-eyes reviews.
 - **Named transports:** `/codex:rescue` or helper scripts may be used only when
   `/divide-and-conquer` or the user explicitly selects them as the worker
@@ -100,7 +100,7 @@ Terminology bridge used throughout this skill:
 | This skill says | Means |
 |-----------------|-------|
 | "Task agent" / "subagent" | Worker phase execution unit |
-| "Spawn" | Dispatch through `/divide-and-conquer`/NTM; named transports are explicit fallbacks |
+| "Spawn" | Dispatch through `/divide-and-conquer` + FrankenTerm (`ft`); named transports are explicit fallbacks |
 | "Orchestrator" | The active agent/session coordinating loop decisions |
 
 ### Worker Runtime Setup
@@ -121,28 +121,28 @@ instead of shelling out to Python scripts:
 
 ```
 # Audit worker (SOL medium by default)
-/codex:rescue --model gpt-5.6-sol --effort medium \
+/codex:rescue --model gpt-6.2-sol --effort medium \
   Audit the {slice} slice implementation against its plan. \
   {paste constructed worker prompt from codex-mcp-orchestration-template.md}
 
 # Fix workers (SOL medium by default)
-/codex:rescue --model gpt-5.6-sol --effort medium \
+/codex:rescue --model gpt-6.2-sol --effort medium \
   Apply backend fixes for {slice} from handoff block: \
   {paste backend handoff block from AUDIT_REPORT.md}
 
 # Re-review worker (SOL medium by default)
-/codex:rescue --model gpt-5.6-sol --effort medium \
+/codex:rescue --model gpt-6.2-sol --effort medium \
   Re-review the {slice} slice after fixes (re-review #{iteration}). \
   {paste constructed re-review prompt}
 ```
 
 Add `--background` when running fix workers in parallel or when the orchestrator can continue productively.
 
-If `gpt-5.6-sol` is unavailable, rerun the same planning/review/authority worker
-with `--model gpt-5.6-terra --effort ultra`. Do not hand that judgment to the
+If `gpt-6.2-sol` is unavailable, rerun the same planning/review/authority worker
+with `--model gpt-6.2-astra --effort ultra`. Do not hand that judgment to the
 Grok runtime orchestrator; Grok coordinates the worker and consumes its result.
 If the work is pivotal/high-consequence or another model has struggled, keep
-SOL and rerun at `--effort max`; difficulty does not select Terra.
+SOL and rerun at `--effort max`; difficulty does not select Astra.
 
 The `launch_codex_worker.py` and `run_codex_audit_loop.py` scripts remain
 available as standalone worker transports for environments without the plugin.

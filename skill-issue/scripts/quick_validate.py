@@ -27,11 +27,11 @@ VERIFICATION_COMMAND_RE = re.compile(
     r"\b("
     r"quick_validate\.py|pytest|cargo test|npm test|pnpm test|bun test|"
     r"uv run pytest|make (?:test|check)|scripts/check\.sh|"
-    r"cass status --json|cass index|ntm deps -v|workgraph_ready\.py"
+    r"cass status --json|cass index|ntm deps -v|ft doctor(?:\s+--json)?|ft robot state|workgraph_ready\.py"
     r")\b",
     re.IGNORECASE,
 )
-PREREQUISITE_RE = re.compile(r"\b(cass|ntm)\b", re.IGNORECASE)
+PREREQUISITE_RE = re.compile(r"\b(cass|ntm|frankenterm)\b", re.IGNORECASE)
 DEGRADED_MODE_RE = re.compile(
     r"\b("
     r"unavailable|missing|stale|unhealthy|broken|not found|"

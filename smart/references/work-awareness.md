@@ -1,6 +1,6 @@
 # Relevant work awareness
 
-The collector reports declared Beads ownership and observed NTM/tmux locations.
+The collector reports declared Beads ownership and observed FrankenTerm/terminal pane locations.
 It supplies evidence for judgment. It does not grant a claim, identify an idle
 worker, or authorize intervention in another thread.
 

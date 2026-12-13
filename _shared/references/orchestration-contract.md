@@ -51,7 +51,7 @@ The orchestrator owns:
 - escalation and final reporting
 
 The orchestrator stays thin. It uses fresh-context workers for heavy work
-through `divide-and-conquer`, NTM, or another explicit worker substrate.
+through `divide-and-conquer`, FrankenTerm (`ft`), or another explicit worker substrate.
 
 ### Handoff-First Root Boundary
 

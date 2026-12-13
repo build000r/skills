@@ -1,6 +1,6 @@
 ---
 name: divide-and-conquer
-description: Decompose complex work into a Beads-backed execution graph, then run tracked native agents or an NTM swarm by ready frontier with no write overlap. Use before parallel execution for multi-file, multi-domain, naturally parallel, subgoal-oriented, or review-sensitive tasks. Render temporary views only when needed.
+description: Decompose complex work into a Beads-backed execution graph, then run tracked native agents or a FrankenTerm (`ft`) swarm by ready frontier with no write overlap. Use before parallel execution for multi-file, multi-domain, naturally parallel, subgoal-oriented, or review-sensitive tasks. Render temporary views only when needed.
 license: MIT
 metadata:
   requires_beads: true
@@ -9,7 +9,7 @@ metadata:
 # Divide and Conquer
 
 Decompose a task into a `br` epic with child issues, then execute that graph
-through tracked native agents or an NTM-managed swarm. Autonomous: analyze -> load or mint the epic
+through tracked native agents or a FrankenTerm (`ft`)-managed swarm. Autonomous: analyze -> load or mint the epic
 in `br` -> write/tighten the full node contract in Beads -> spawn a wave swarm
 using `br ready`/`br scheduler` -> dispatch Beads-rendered node briefs (each
 carrying a `br` issue ID) -> monitor -> collect tracked results ->
@@ -151,13 +151,13 @@ that explicitly understands non-blocking hierarchy before spawning workers.
 
 Use tracked native Codex agents when the user requests Codex agents or the
 current harness already supplies ownership, messaging and result collection.
-Use an external NTM swarm when external live attach or persistent panes are
+Use an external FrankenTerm (`ft`) swarm when external live attach or persistent panes are
 actually needed. The tracked headless one-shot
 lane in [Dispatch Substrate Selection](#dispatch-substrate-selection) is a
 sanctioned peer for single-shot artifact nodes, not a silent degrade. Do not
 dispatch untracked workers. Native agents are tracked by agent ID and claimed
 Bead, with the same write scopes, independent validation and final review.
-They do not need NTM history, a separate controller, or synthetic result files.
+They do not need external pane history, a separate controller, or synthetic result files.
 Do not use `/codex:rescue` or other
 untracked local workers as the primary path unless the user explicitly asks.
 
@@ -166,17 +166,17 @@ Homebrew paths such as `/opt/homebrew/bin/grok` are not authoritative.
 
 ```bash
 export PATH="$HOME/.local/bin:$PATH"
-command -v ntm >/dev/null 2>&1 || test -x "$HOME/.local/bin/ntm"
+command -v ft >/dev/null 2>&1 || test -x "$HOME/.local/bin/ft"
 command -v grok >/dev/null 2>&1 || test -x "$HOME/.local/bin/grok"
 ```
 
 If the **chosen** substrate's binary is still missing, stop and surface that
-prerequisite. `ntm` missing does not block a wave already classified as
-headless; `grok` missing does not block an NTM-only wave.
+prerequisite. `ft` missing does not block a wave already classified as
+headless; `grok` missing does not block a FrankenTerm-only wave.
 
-`vibing-with-ntm` is mandatory for every NTM-substrate wave. Headless-only
+`frankenterm` is mandatory for every FrankenTerm-substrate wave. Headless-only
 waves monitor PID, exit file, and result artifacts instead; do not invent a
-tmux session just to satisfy that skill.
+terminal pane just to satisfy that skill.
 
 Before any `ntm spawn`, derive NTM's project root from the actual Git checkout:
 set `NTM_PROJECTS_BASE` to the checkout's parent, use the checkout basename as
@@ -526,13 +526,11 @@ Route every ready node before spawning workers:
   changes, or worker-wave execution, and as the upstream producer of accepted
   planning graphs consumed through
   [Accepted No-Ragrets Plan Intake](#accepted-no-ragrets-plan-intake)
-- `ntm` for command reference, session inspection, and swarm debugging
-- `vibing-with-ntm` for swarm orchestration patterns, pane hygiene, and
-  transport-layer recovery when the problem is NTM rather than the workgraph
-- `codex-tmux` only when the user explicitly wants a detached single-worker
-  fallback instead of an NTM swarm
+- `frankenterm` for pane command reference, robot state/send/wait-for, swarm
+  tending, pane hygiene, and transport-layer recovery when the problem is the
+  terminal substrate rather than the workgraph
 - `modes-of-reasoning-project-analysis` and `dueling-idea-wizards` as sibling
-  swarm-heavy skills with stronger NTM operator patterns worth borrowing
+  swarm-heavy skills with strong multi-model operator patterns worth borrowing
 
 ## Artifact Storage and Lifetime
 

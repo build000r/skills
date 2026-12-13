@@ -30,7 +30,7 @@ not authorized, say that the completion gate is pending rather than pretending
 the work is fully closed out.
 
 If a combo includes a long-running implementation step, use `/divide-and-conquer`
-with tracked native agents or an NTM swarm as the task requires.
+with tracked native agents or a FrankenTerm (`ft`) swarm as the task requires.
 
 For any substantial implementation, `/smart` may identify the move, but
 `/divide-and-conquer` owns the execution conversion into Beads: epic/child issue
@@ -38,8 +38,8 @@ creation, `br ready` frontier selection, claims, status updates, and worker
 waves. Do not encode execution state in ad hoc smart-chain markdown or launch
 parallel workers directly from the combo.
 
-If any combo uses a swarm, NTM session, parallel worker wave, or NTM-backed
-review loop, include `vibing-with-ntm`. If the task is large-ish, UI-facing,
+If any combo uses a swarm, FrankenTerm pane wave, parallel worker wave, or terminal-backed
+review loop, include `frankenterm`. If the task is large-ish, UI-facing,
 multi-file, naturally parallel, or review-sensitive, use `divide-and-conquer`
 before parallel execution. For UI, visual, design/UX, or ambiguous review-heavy
 work, honor the user's provider selection and retain capable visual review.

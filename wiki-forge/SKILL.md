@@ -35,7 +35,7 @@ Do not change or omit that prefix.
 - **escalate** skill for the final external-reality gate when the concept
   depends on live outside facts
 - **deep-research-prompt** skill when `escalate` routes the final pass there
-- **NTM** (`ntm` CLI for spawning agent swarms)
+- **FrankenTerm** (`ft` + `frankenterm-gui` CLI for spawning and coordinating agent panes)
 - At least 2 different agent CLIs: `cc` (Claude Code), `cod` (Codex),
   `gemini`, or Grok CLI as a sidecar through Swimmers/direct headless Grok
 - Target vault must have a `CLAUDE.md` schema and 10+ concept pages in `_concepts/`
@@ -52,7 +52,7 @@ Do not change or omit that prefix.
 1. Read the vault's `CLAUDE.md` to load conventions
 2. Read `index.md` for the concept catalog
 3. If `_ops/focus-sweeps/` exists, read the single active sweep note if present. Treat it as a hint about the current operator lens, not proof.
-4. Verify NTM: `ntm deps -v` — need 2+ agent types
+4. Verify FrankenTerm: `ft doctor --json` and `ft robot state` — need 2+ agent CLIs installed
 5. If fewer than 2 agent types are available, abort — forging requires
    adversarial cross-model pressure. Grok counts as a distinct type when
    `command -v grok` succeeds and you can launch it through Swimmers
@@ -108,14 +108,15 @@ Present both questions to the user. These frame the duel.
 ## Phase 3: Spawn and Study
 
 ```bash
-ntm spawn {PROJECT} --cc=1 --cod=1 --no-user --stagger-mode=smart
-ntm --robot-wait={PROJECT} --condition=idle --timeout=120s
+# Spawn one Claude Code pane and one Codex pane in the target vault via FrankenTerm:
+CC_PANE=$(frankenterm-gui cli spawn --domain-name local --cwd "{vault_path}" -- command claude --dangerously-skip-permissions)
+COD_PANE=$(frankenterm-gui cli spawn --domain-name local --cwd "{vault_path}" -- command codex --dangerously-bypass-approvals-and-sandbox)
+ft panes bookmark add "$CC_PANE" --alias "forge-{PROJECT}-cc"
+ft panes bookmark add "$COD_PANE" --alias "forge-{PROJECT}-cod"
+ft robot state
 ```
 
-If Grok is part of the forge, do not pass `--grok` to NTM. Launch one Grok CLI
-sidecar in the vault cwd through Swimmers `spawn_tool: "grok"` or a direct
-headless prompt-file run. Track its session id, process result, and actual
-response; NTM idleness or an output file alone does not prove Grok completion.
+If Grok is part of the forge, launch one Grok CLI pane in the vault cwd (`frankenterm-gui cli spawn --domain-name local --cwd "{vault_path}" -- command grok --always-approve`) or a direct headless prompt-file run. Track its `pane_id`, process result, and actual response via `ft get-text`; pane idleness or an output file alone does not prove Grok completion.
 
 Send the study prompt to all agents:
 
@@ -125,7 +126,8 @@ If `_ops/focus-sweeps/` contains an active sweep, read that too so you understan
 
 Wait for study to complete:
 ```bash
-ntm --robot-wait={PROJECT} --condition=idle --timeout=300s
+ft robot wait-for "$CC_PANE" "<ready-marker>" --timeout-secs 300
+ft robot wait-for "$COD_PANE" "<ready-marker>" --timeout-secs 300
 ```
 
 ## Phase 4: Independent Ideation
@@ -175,10 +177,9 @@ reactions before synthesizing them.
 
 ## Phase 7: Synthesize
 
-After collecting the actual results, retire only this forge's owned workers
-through `vibing-with-ntm` binding and ownership checks, including any headless
-sidecar. Preserve unrelated panes and processes; do not kill a project by name
-without proving that it belongs to this forge.
+After collecting the actual results, retire only this forge's owned panes
+through `frankenterm` (`ft robot state` ownership checks), including any headless
+sidecar. Preserve unrelated panes and processes; never close panes without proving they belong to this forge.
 
 Synthesize the findings for the response and the owning concept pages below.
 Create a separate full report only when explicitly requested or required by a

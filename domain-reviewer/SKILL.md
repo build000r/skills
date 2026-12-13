@@ -71,7 +71,7 @@ The shared auth/payments/identity service (`{auth_packages_root}` from the clien
 2. Flag unrequested compatibility mechanics (legacy endpoints, dual routing, adapter layers, shadow write/read paths) as scope violations.
 3. If production data is affected, require a dedicated DB transition section with backup, raw `psql` execution plan, transactional/idempotent safety, verification, and rollback.
 
-- **Audit:** Autonomous audit→fix→retire loop — runs worker phases through `/divide-and-conquer`/NTM, repairs material findings, then closes accepted work
+- **Audit:** Autonomous audit→fix→retire loop — runs worker phases through `/divide-and-conquer` + FrankenTerm (`ft`), repairs material findings, then closes accepted work
 - **Retire:** Investigate completed slices, categorize user stories, clean up bloat
 - **Retire-Session:** Roll DONE session plans into domain COMPLETED.md files, archive originals
 
@@ -87,7 +87,7 @@ no new report file or mandatory repeated review is implied.
 
 This skill requires a worker substrate for audit, re-review, and fix phases:
 
-- **Default:** `divide-and-conquer` + `vibing-with-ntm` for worker dispatch,
+- **Default:** `divide-and-conquer` + `frankenterm` (`ft`) for worker dispatch,
   reservations, monitoring, collection, and fresh-eyes reviews.
 - **Named transports:** `/codex:rescue` or helper scripts may be used only when
   `/divide-and-conquer` or the user explicitly selects them as the worker
@@ -100,7 +100,7 @@ Terminology bridge used throughout this skill:
 | This skill says | Means |
 |-----------------|-------|
 | "Task agent" / "subagent" | Worker phase execution unit |
-| "Spawn" | Dispatch through `/divide-and-conquer`/NTM; named transports are explicit fallbacks |
+| "Spawn" | Dispatch through `/divide-and-conquer` + FrankenTerm (`ft`); named transports are explicit fallbacks |
 | "Orchestrator" | The active agent/session coordinating loop decisions |
 
 ### Worker Runtime Setup

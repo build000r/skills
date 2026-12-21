@@ -108,15 +108,17 @@ Present both questions to the user. These frame the duel.
 ## Phase 3: Spawn and Study
 
 ```bash
-# Spawn one Claude Code pane and one Codex pane in the target vault via FrankenTerm:
-CC_PANE=$(frankenterm-gui cli spawn --domain-name local --cwd "{vault_path}" -- command claude --dangerously-skip-permissions)
-COD_PANE=$(frankenterm-gui cli spawn --domain-name local --cwd "{vault_path}" -- command codex --dangerously-bypass-approvals-and-sandbox)
+# Spawn one Claude Code pane and one Codex pane in the target vault via FrankenTerm.
+# Name no domain: the pane then lands in this machine's headless mux server and survives quitting
+# FrankenTerm.app (frankenterm skill, rule 6). On the Mac, `--domain-name local` makes a pane that dies with the app.
+CC_PANE=$(frankenterm-gui cli spawn --cwd "{vault_path}" -- command claude --dangerously-skip-permissions)
+COD_PANE=$(frankenterm-gui cli spawn --cwd "{vault_path}" -- command codex --dangerously-bypass-approvals-and-sandbox)
 ft panes bookmark add "$CC_PANE" --alias "forge-{PROJECT}-cc"
 ft panes bookmark add "$COD_PANE" --alias "forge-{PROJECT}-cod"
 ft robot state
 ```
 
-If Grok is part of the forge, launch one Grok CLI pane in the vault cwd (`frankenterm-gui cli spawn --domain-name local --cwd "{vault_path}" -- command grok --always-approve`) or a direct headless prompt-file run. Track its `pane_id`, process result, and actual response via `ft get-text`; pane idleness or an output file alone does not prove Grok completion.
+If Grok is part of the forge, launch one Grok CLI pane in the vault cwd (`frankenterm-gui cli spawn --cwd "{vault_path}" -- command grok --always-approve`) or a direct headless prompt-file run. Track its `pane_id`, process result, and actual response via `ft get-text`; pane idleness or an output file alone does not prove Grok completion.
 
 Send the study prompt to all agents:
 

@@ -21,6 +21,7 @@ Start the first progress update with the exact prefix:
 3. **Respect prod boundaries.** Never install or run `frankenterm-mux-server` on production hosts (`sweet-potato-prod`, `jeremy-vps`). Prod hosts stay plain SSH (`multiplexing = "None"`) or read-only `/ssh-info`.
 4. **Launch real CLIs directly.** Inside worker panes, invoke `command claude ...`, `command codex ...`, `command grok ...` directly (never through interactive `caam` shell wrappers that can drop back to `zsh`).
 5. **Keep panes wide.** Prefer tabs or 2–4 splits per tab over cramped split grids so agent TUIs do not reflow-corrupt prompt/composer detection.
+6. **Mac panes go to the headless mux server: name no domain.** On the Mac, `frankenterm-gui cli spawn` with no `--domain-name` lands in the launchd `frankenterm-mux-server` and survives quitting `FrankenTerm.app`. `--domain-name local` sent to the window app makes a pane the app owns, and that pane dies when the app quits. Never send `--domain-name unix` to the server's own socket. Proof of headless: the pane's shell is a child of `frankenterm-mux-server`. Quitting the app is safe only when no tab's process chain reaches `frankenterm-gui`: app-owned Mac tabs and plain-SSH tabs (`sweet`, `conference1-ssh`) die with it. On `devbox` and `conference1` every pane already lives in that host's mux server.
 
 ## Quick Action Loop
 
@@ -39,12 +40,13 @@ ft status                                 # human-readable fleet overview
 
 ### 2. Spawn and organize panes across machines
 
-- **Local or remote domain tab:**
+- **Mac or remote domain tab:**
   ```bash
-  frankenterm-gui cli spawn --domain-name local --cwd ~/repos/<repo>
+  frankenterm-gui cli spawn --cwd ~/repos/<repo>                        # this Mac: no domain = headless server (rule 6)
   frankenterm-gui cli spawn --domain-name devbox --cwd /srv/skillbox/repos/<repo>
   frankenterm-gui cli spawn --domain-name conference1 --cwd /srv/repos/<repo>
   # Or connect/open a new tab using operator launcher:
+  ft-open l ~/repos/<repo>                                              # this Mac, headless
   ft-open devbox <label>
   ft-open conf <label>
   ft-open sweet
@@ -95,6 +97,13 @@ ft send <PANE_ID> "<text>" --no-newline
 
 If a send is policy-gated for approval, inspect the reason with `ft why` or `ft approvals`; do not bypass policy checks.
 
+### 4b. Stamp sender pane ID and declare timer waits (deterministic cross-pane links)
+
+When coordinating across panes, leave an explicit machine-readable breadcrumb so Creep and `vtt` draw deterministic links without guessing:
+
+1. **Cross-pane sends:** Start any agent-to-agent prompt sent to another pane with `[from pane $WEZTERM_PANE]` (or `[Coordination from Pane $WEZTERM_PANE — <topic>]`).
+2. **Timer / watcher / subagent waits:** Whenever you set a timer or watcher waiting on another pane (instead of `ft robot wait-for`), declare the wait with `vtt link add --to <PANE_ID> --kind waiting --reason "<short reason>"` (defaults `--from` to `$WEZTERM_PANE`) and clear it when done with `vtt link remove --to <PANE_ID>`. On hosts without `vtt`, prefix the coordination note with `[waiting on pane <PANE_ID>]`.
+
 ### 5. Recover wedged or rate-limited panes
 
 1. Inspect state and recent output: `ft show <PANE_ID>` and `ft get-text <PANE_ID>`.
@@ -110,6 +119,7 @@ If a send is policy-gated for approval, inspect the reason with `ft why` or `ft 
   - Precedence: `$FT_WORKSPACE/.ft/ft.toml` overrides `~/.config/ft/ft.toml` (Linux) / `~/Library/Application Support/ft/ft.toml` (macOS).
   - Operator fleet default (canonical template in `skillbox-config/templates/frankenterm/ft.toml`, applied on Mac, `devbox`, and `conference1`): `safety.require_prompt_active = false`, `safety.block_recent_gap = false`, `safety.block_alt_screen = false`, plus a `deny-prod-domains` rule blocking `sweet` and `ssh:sweet-potato-prod`. Destructive Command Guard (`[safety.command_gate]`), Trauma Guard, and rate limits stay enabled.
 - Image/screenshot paste across domains: `ft-smart-paste [--pane <id>] [--dry-run]` transfers Mac clipboard images to the owning SSH domain via `clipboard-artifact-receive` and injects the remote path with `ft send --no-newline`.
+- **Devbox-to-Mac reverse `ft` talk (`ft-mac`):** On `devbox` (`skillbox-portfolio-devbox`), `com.frankenterm.devbox-mac-mux-tunnel` on the Mac forwards both the Mac headless mux socket (`/run/user/1000/frankenterm/mac-mux.sock`) and Mac watcher IPC socket (`/run/user/1000/frankenterm/mac-ipc.sock`). Use `ft-mac robot state`, `ft-mac get-text <MAC_PANE_ID> --tail 40`, and `ft-mac robot send <MAC_PANE_ID> "[from devbox pane $WEZTERM_PANE] ..." --verify-submit` to coordinate directly with Mac panes under full Mac policy and DCG enforcement.
 
 ## Stop Conditions
 
@@ -124,6 +134,8 @@ Stop and report the exact blocker if:
 When a prerequisite is unavailable, fail closed or degrade explicitly without falling back to `ntm` or nested `tmux`:
 
 - **Watcher daemon (`ft watch`) not running:** `ft robot state`, `ft send`, `ft get-text`, and `frankenterm-gui cli spawn` still work directly against the mux; report that pattern detection (`ft events`) and scrollback FTS (`ft search`) are degraded until `ft watch` is started.
+- **Mac socket and pane-id mismatch:** `frankenterm-gui cli` reads `$FRANKENTERM_UNIX_SOCKET` first and `ft` reads `$WEZTERM_UNIX_SOCKET`. The window app and the headless server number the same pane differently, so an id from one socket addresses a different pane on the other. Print both variables before the first spawn. If they differ, the mismatch is silent: pin every call to the headless server with `ft_mux() { env -u WEZTERM_PANE FRANKENTERM_UNIX_SOCKET="$HOME/.local/share/frankenterm/sock" WEZTERM_UNIX_SOCKET="$HOME/.local/share/frankenterm/sock" "$@"; }`, then `ft_mux frankenterm-gui cli spawn --new-window --cwd <dir>` for the first pane, `ft_mux frankenterm-gui cli spawn --pane-id <that id> --cwd <dir>` for more tabs in its window, and `ft_mux ft get-text <id>` / `ft_mux ft robot send <id> ...` to read and send.
+- **Mac `cli spawn` fails:** `no pane to act on` means no focused pane (the window app is closed or in the background): retry on the same socket with `--window-id <id from cli list>`. `pane N does not exist on this mux` means `$WEZTERM_PANE` belongs to the other socket: use the pinned form above. `indeterminate_mutation ... reconcile_before_retry` from the window app's socket means the app's link to the headless server is stale: use the pinned form and report it to the operator. A tab made on the server socket may not show in an attached window app until the app re-attaches. Never restart the app yourself (rule 6).
 - **Remote mux server unreachable or version-skewed:** For `conference1-wsl` or `devbox`, report the exact `ft doctor --json` / `robot.mux_version_skew` error; do not silently spawn nested `tmux`. Only plain SSH (`multiplexing = "None"`, e.g. `conference1-ssh` or `sweet`) is permitted as an explicit non-mux fallback for one-off diagnostics.
 - **OSC 133 shell markers absent or pane unwatched (`unknown_pane`):** With the fleet default `ft.toml`, watched panes allow non-destructive `ft robot send` without idle OSC 133 prompts while still gating destructive commands via DCG. However, `ft robot send` still fails closed with `policy.alt_screen_unknown` on panes not observed by `ft watch` (`unknown_pane`), even when `block_alt_screen = false`. Align `ft watch` to the active mux socket, or use `ft send <PANE_ID> "<prompt>" --verify-submit` (which still enforces DCG and rate limits) rather than disabling DCG.
 

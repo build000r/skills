@@ -5,6 +5,26 @@ after a model release. Benchmarks are candidate signals, not evidence that a
 worker passed this repo's acceptance contract. Keep the node's `writes`,
 `validate_cmds`, stop rules, and review authority fixed while comparing routes.
 
+## Dated candidate evidence (2026-12-22 update)
+
+- **Anthropic Claude Opus 5.6** (released 2026-12-21): Artificial Analysis
+  Intelligence Index **65** vs **62** for Claude Fable 5.2; **57.6%** on
+  FrontierCode 2.0 (up from ~31% on Opus 5.5) and **91** on BenchCAD at
+  standard Opus API pricing ($4 input / $20 output per million tokens, roughly
+  half of Fable 5.2). Prefer `xhigh` over `max` by default to capture nearly
+  peak accuracy without 25+ minute runtime bloat.
+- **Silent safety redirects & overcaution (Opus 5.6 / Fable 5.2):** Prompts
+  touching cybersecurity, cryptography, biology, or LLM pretraining can
+  silently route an Opus 5.6 turn to an older, weaker model instead of
+  refusing. Both Fable 5.2 and Opus 5.6 system cards also document overcaution
+  and rigid self-made rules on long runs. Protect handoffs with three rules:
+  (1) require a live command output, file:line, or recorded log before any
+  coding agent acts on an audit finding; (2) never let a model grade its own
+  diff — reserve Fable 5.2 or another model family for independent checks, and
+  cross-check security/SSH/signing tasks on a second model family if output
+  quality drops; (3) keep the human operator as the decision gate for policy
+  caps and tradeoffs.
+
 ## Dated candidate evidence (2026-09-23)
 
 - [OpenAI GPT-6 Sol and Luna](https://openai.com/index/introducing-gpt-6-sol-and-luna/):
@@ -35,12 +55,14 @@ decision before allocating work; this table does not authorize a fallback.
 | Work tier | Proposed primary | Proposed availability backups, in order |
 | --- | --- | --- |
 | `low`: bounded execution and NTM coordination | Grok 4.7 native `xhigh` | GPT-6 Luna Codex `max`; Grok 4.7 Cursor `xhigh` |
-| `med`: ordinary implementation | GPT-6.2 Sol Codex `xhigh` | Claude Opus 5.5 native Claude Code `high` |
-| `high`: planning and final authority | GPT-6.2 Astra Codex `high` | Claude Opus 5.5 native Claude Code `high` |
+| `med`: ordinary implementation | GPT-6.2 Sol Codex `xhigh` | Claude Opus 5.6 native Claude Code `xhigh` |
+| `high`: planning and final authority | GPT-6.2 Astra Codex `high` | Claude Opus 5.6 native Claude Code `xhigh` |
 
-The proposal prefers Opus 5.5 `high`, GPT-6.2 Astra `high`, and GPT-6.2 Sol
-`xhigh`, with native Claude Code for the Opus backup. It does not establish
-current provider availability or change the installed routing configuration.
+The proposal prefers Opus 5.6 `xhigh`, GPT-6.2 Astra `high`, and GPT-6.2 Sol
+`xhigh`, with native Claude Code for the Opus backup (reserving Fable 5.2 for
+independent second-opinion checks when Opus wrote the code). It does not
+establish current provider availability or change the installed routing
+configuration.
 
 SBP's effective route configuration owns executable IDs and availability
 checks. Keep the exact decision returned by `sbp route <tier> --refresh --json`

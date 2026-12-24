@@ -2,6 +2,8 @@
 name: frankenterm
 description: Operate, spawn, observe, triage, and coordinate AI coding agent panes through FrankenTerm (`ft`, `frankenterm-gui`, `frankenterm-mux-server`) across local and remote SSH domains. Replaces legacy NTM and tmux swarm workflows. Use when spawning parallel agent panes, running a terminal swarm, inspecting pane state, triaging waiting/errored/rate-limited agents, sending verified prompts to panes, waiting on pane output, searching cross-pane scrollback, or opening/managing multi-machine terminal tabs.
 license: MIT
+supersedes:
+  - codex-tmux
 ---
 
 # FrankenTerm Swarm & Terminal Control Plane

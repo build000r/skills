@@ -130,7 +130,6 @@ contain `SKILL.md`. You can install one skill, a lane, or the full catalog.
 | [`build-vs-clone`](./build-vs-clone/) | Decides whether work belongs in an existing repo, shared home, or new build |
 | [`claude-clone`](./claude-clone/) | Recreates features from high-signal upstream tools by minimal porting |
 | [`cli-ergonomics`](./cli-ergonomics/) | Builds and reviews agent-facing CLIs for compact shell UX |
-| [`codex-tmux`](./codex-tmux/) | Runs Codex in persistent tmux sessions for long jobs |
 | [`commit`](./commit/) | Batches working changes into clean, high-level commits |
 | [`crap`](./crap/) | Ranks risky hotspots with CRAP-style scoring |
 | [`describe`](./describe/) | Turns bugs or features into pass/fail test cases before patching |

@@ -37,9 +37,31 @@ import yaml
 CODE_BLOCK = re.compile(r"```(?:bash|sh|zsh|python|py)\s*\n(.*?)```", re.DOTALL)
 PHASE_HDR = re.compile(r"^#{2,4}\s+(Phase\s+\d|Step\s+\d|\d+\.)", re.IGNORECASE | re.MULTILINE)
 FILE_PATH = re.compile(r"[\w./-]+\.(md|py|sh|yaml|yml|json|toml|jsonl)\b")
-DEFAULT_ROOTS = ["~/.claude/skills", "~/.codex/skills"]
 FRONTMATTER_RE = re.compile(r"^---\n(.*?)\n---(?:\n|$)", re.DOTALL)
 SKILL_ID_RE = re.compile(r"^[a-z0-9-]+$")
+
+
+def _default_roots() -> list[str]:
+    script_repo = Path(__file__).resolve().parents[2]
+    candidates = [
+        "~/.claude/skills",
+        "~/.codex/skills",
+        "~/.gemini/skills",
+        str(script_repo),
+        str(script_repo.parent / "skills-private"),
+        str(script_repo.parent.parent / "skills-private"),
+    ]
+    roots: list[str] = []
+    seen: set[str] = set()
+    for raw in candidates:
+        expanded = str(Path(os.path.expanduser(raw)).resolve())
+        if expanded not in seen and Path(expanded).exists():
+            seen.add(expanded)
+            roots.append(raw)
+    return roots or ["~/.claude/skills", "~/.codex/skills", "~/.gemini/skills"]
+
+
+DEFAULT_ROOTS = _default_roots()
 
 
 def _is_skill_id(value: Any) -> bool:
@@ -86,7 +108,19 @@ def _scan_skills(roots: list[str]) -> dict[str, dict]:
                 deps = []
             elif not isinstance(deps, list) or not all(_is_skill_id(dep) for dep in deps):
                 deps = []
-            skills.setdefault(name, {"path": str(md), "depends_on": deps or []})
+            supersedes = fm.get("supersedes")
+            if supersedes is None and isinstance(fm.get("metadata"), dict):
+                supersedes = fm["metadata"].get("supersedes")
+            if not isinstance(supersedes, list) or not all(_is_skill_id(item) for item in supersedes):
+                supersedes = []
+            existing = skills.get(name)
+            if existing is None:
+                skills[name] = {"path": str(md), "depends_on": deps or [], "supersedes": supersedes}
+            else:
+                merged_deps = sorted(set(existing["depends_on"]) | set(deps or []))
+                merged_sup = sorted(set(existing["supersedes"]) | set(supersedes))
+                existing["depends_on"] = merged_deps
+                existing["supersedes"] = merged_sup
     return skills
 
 
@@ -139,6 +173,9 @@ def main() -> None:
     dependents = sorted(
         name for name, info in skills.items() if args.changed_skill in info["depends_on"]
     )
+    superseded_by = sorted(
+        name for name, info in skills.items() if args.changed_skill in info.get("supersedes", [])
+    )
     drift: list[dict] = []
     if args.old and args.new:
         drift = compute_drift(Path(args.old).read_text(), Path(args.new).read_text())
@@ -146,6 +183,7 @@ def main() -> None:
     payload = {
         "skill": args.changed_skill,
         "dependents": dependents,
+        "superseded_by": superseded_by,
         "interface_drift": drift,
     }
 

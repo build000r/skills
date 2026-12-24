@@ -42,6 +42,17 @@ MARKERS_DIR = Path.home() / ".claude" / "skill-markers"
 CLAUDE_PROJECTS_DIR = Path.home() / ".claude" / "projects"
 CODEX_SESSIONS_DIR = Path.home() / ".codex" / "sessions"
 GROK_SESSIONS_DIR = Path.home() / ".grok" / "sessions"
+ANTIGRAVITY_BRAIN_DIR = Path.home() / ".gemini" / "antigravity-cli" / "brain"
+
+SKILL_ID_RE = re.compile(r"^[a-z0-9-]+$")
+FRONTMATTER_RE = re.compile(r"^---\n(.*?)\n---(?:\n|$)", re.DOTALL)
+
+SYNTHETIC_EXACT_PROMPTS = {
+    "pong",
+    "pong.",
+    "reply with the single word pong",
+    "reply with the single word pong.",
+}
 
 INSTRUCTION_END_MARKERS = (
     "</environment_context>",
@@ -197,12 +208,18 @@ def normalize_user_message(text: str) -> str | None:
         "# AGENTS.md instructions",
         "# Session Recovery Context",
         "Base directory for this skill:",
+        "Another Claude session sent a message:",
+        "(Reload of /",
         "<INSTRUCTIONS>",
+        "<agent-message",
+        "<artifact-content-authored-by-others",
         "<bash-input>",
         "<command-message>",
         "<command-name>",
+        "<cross-session-message",
         "<environment_context>",
         "<local-command-caveat>",
+        "<local-command-stdout>",
         "<skill>",
         "<subagent_notification>",
         "<task-notification>",
@@ -213,6 +230,8 @@ def normalize_user_message(text: str) -> str | None:
     if cleaned.startswith(wrapper_starts):
         return None
     if cleaned.startswith("Supervise the ") and "Each tick:" in cleaned:
+        return None
+    if cleaned.lower() in SYNTHETIC_EXACT_PROMPTS:
         return None
     return cleaned
 
@@ -231,14 +250,40 @@ def skill_token_regex(skill: str) -> re.Pattern[str]:
 
 
 def is_assistant_ack(message: str, skill: str) -> bool:
-    """Detect the conventional skill acknowledgement line."""
+    """Detect the conventional skill acknowledgement line without prefix collisions."""
     return bool(
         re.search(
-            rf"\busing\s+`?{re.escape(skill)}`?\b",
+            rf"(?<![A-Za-z0-9-])using\s+`?{re.escape(skill)}`?(?=$|[^A-Za-z0-9-])",
             message,
             re.IGNORECASE,
         )
     )
+
+
+def extract_assistant_ack_mode(message: str, skill: str) -> str | None:
+    """Extract an optional mode tag from `Using <skill> (<mode>)` or `Using <skill> — <mode>`."""
+    paren_match = re.search(
+        rf"(?<![A-Za-z0-9-])using\s+`?{re.escape(skill)}`?\s*\(\s*([A-Za-z0-9][A-Za-z0-9_-]*)\s*\)",
+        message,
+        re.IGNORECASE,
+    )
+    if paren_match:
+        return paren_match.group(1).lower()
+
+    dash_match = re.search(
+        rf"(?<![A-Za-z0-9-])using\s+`?{re.escape(skill)}`?\s*(?:—|--)\s*([A-Za-z0-9][A-Za-z0-9_-]*)(?=$|[\s.,:;!?])",
+        message,
+        re.IGNORECASE,
+    )
+    if dash_match:
+        return dash_match.group(1).lower()
+
+    return None
+
+
+def _prose_skill_token_regex(skill: str) -> re.Pattern[str]:
+    """Match a standalone skill token in prose without matching filesystem path segments."""
+    return re.compile(rf"(?<![A-Za-z0-9_/-]){re.escape(skill)}(?=$|[^A-Za-z0-9_/-])", re.IGNORECASE)
 
 
 def has_user_trigger(message: str, skill: str) -> bool:
@@ -247,10 +292,14 @@ def has_user_trigger(message: str, skill: str) -> bool:
     if not cleaned:
         return False
 
-    if re.search(rf"\${re.escape(skill)}\b", cleaned, re.IGNORECASE):
+    if re.search(
+        rf"(?:^|[\s(\[\"'`])(?:\$|/){re.escape(skill)}(?=$|[^A-Za-z0-9_/-])",
+        cleaned,
+        re.IGNORECASE,
+    ):
         return True
 
-    if not skill_token_regex(skill).search(cleaned):
+    if not _prose_skill_token_regex(skill).search(cleaned):
         return False
 
     return bool(
@@ -260,6 +309,81 @@ def has_user_trigger(message: str, skill: str) -> bool:
             re.IGNORECASE,
         )
     )
+
+
+def _is_valid_skill_id(value: Any) -> bool:
+    return (
+        isinstance(value, str)
+        and bool(SKILL_ID_RE.match(value))
+        and not value.startswith("-")
+        and not value.endswith("-")
+        and "--" not in value
+    )
+
+
+def _default_skill_catalog_roots() -> list[Path]:
+    script_repo_root = Path(__file__).resolve().parents[3]
+    candidates = [
+        Path.home() / ".claude" / "skills",
+        Path.home() / ".codex" / "skills",
+        Path.home() / ".gemini" / "skills",
+        script_repo_root,
+        script_repo_root.parent / "skills-private",
+        script_repo_root.parent.parent / "skills-private",
+    ]
+    roots: list[Path] = []
+    seen: set[Path] = set()
+    for candidate in candidates:
+        resolved = candidate.expanduser()
+        if resolved.exists() and resolved not in seen:
+            seen.add(resolved)
+            roots.append(resolved)
+    return roots
+
+
+def load_skill_supersedes(
+    skill: str,
+    roots: list[Path] | tuple[Path, ...] | None = None,
+) -> list[str]:
+    """Read declared `supersedes` (or `metadata.supersedes`) for a skill from SKILL.md."""
+    try:
+        import yaml
+    except ImportError:
+        return []
+
+    search_roots = list(roots) if roots is not None else _default_skill_catalog_roots()
+    for root in search_roots:
+        skill_md = Path(root).expanduser() / skill / "SKILL.md"
+        if not skill_md.is_file():
+            continue
+        try:
+            content = skill_md.read_text(encoding="utf-8")
+        except OSError:
+            continue
+        match = FRONTMATTER_RE.match(content)
+        if not match:
+            continue
+        try:
+            fm = yaml.safe_load(match.group(1)) or {}
+        except yaml.YAMLError:
+            continue
+        if not isinstance(fm, dict):
+            continue
+
+        raw_list = fm.get("supersedes")
+        if raw_list is None and isinstance(fm.get("metadata"), dict):
+            raw_list = fm["metadata"].get("supersedes")
+        if not isinstance(raw_list, list):
+            return []
+
+        result: list[str] = []
+        seen: set[str] = set()
+        for item in raw_list:
+            if _is_valid_skill_id(item) and item != skill and item not in seen:
+                seen.add(item)
+                result.append(item)
+        return result
+    return []
 
 
 def normalize_command_text(command: Any) -> str | None:
@@ -703,13 +827,112 @@ def collect_grok_turn_data(path: Path, mtime: datetime) -> list[dict[str, Any]]:
     return turns
 
 
+def _decode_antigravity_arg_value(value: Any) -> Any:
+    """Decode JSON-quoted string values emitted in Antigravity tool_calls args."""
+    if isinstance(value, str):
+        stripped = value.strip()
+        if len(stripped) >= 2 and stripped[0] == '"' and stripped[-1] == '"':
+            try:
+                decoded = json.loads(stripped)
+                if isinstance(decoded, str):
+                    return decoded
+            except json.JSONDecodeError:
+                pass
+        return value
+    if isinstance(value, dict):
+        return {k: _decode_antigravity_arg_value(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_decode_antigravity_arg_value(v) for v in value]
+    return value
+
+
+def extract_antigravity_user_text(entry: dict[str, Any]) -> str | None:
+    """Extract real user prompt text from an Antigravity transcript line."""
+    if entry.get("type") != "USER_INPUT":
+        return None
+    source = entry.get("source")
+    if source and source != "USER_EXPLICIT":
+        return None
+    content = entry.get("content")
+    if not isinstance(content, str) or not content.strip():
+        return None
+
+    req_match = re.search(r"<USER_REQUEST>\s*(.*?)\s*</USER_REQUEST>", content, re.DOTALL)
+    if req_match:
+        text = req_match.group(1).strip()
+        return text or None
+
+    cleaned = re.sub(r"<ADDITIONAL_METADATA>.*?</ADDITIONAL_METADATA>", "", content, flags=re.DOTALL)
+    cleaned = re.sub(r"<USER_SETTINGS_CHANGE>.*?</USER_SETTINGS_CHANGE>", "", cleaned, flags=re.DOTALL)
+    cleaned = re.sub(r"<SYSTEM_MESSAGE>.*?</SYSTEM_MESSAGE>", "", cleaned, flags=re.DOTALL)
+    cleaned = re.sub(r"<SKILL>.*?</SKILL>", "", cleaned, flags=re.DOTALL)
+    cleaned = cleaned.strip()
+    return cleaned or None
+
+
+def extract_antigravity_assistant_text(entry: dict[str, Any]) -> str | None:
+    """Extract assistant response text from an Antigravity planner response line."""
+    if entry.get("type") != "PLANNER_RESPONSE":
+        return None
+    content = entry.get("content")
+    if isinstance(content, str) and content.strip():
+        return content.strip()
+    return None
+
+
+def extract_antigravity_tool_calls(entry: dict[str, Any]) -> list[dict[str, Any]]:
+    """Extract normalized tool calls from an Antigravity planner response line."""
+    if entry.get("type") != "PLANNER_RESPONSE":
+        return []
+    tool_uses: list[dict[str, Any]] = []
+    for call in entry.get("tool_calls") or []:
+        if not isinstance(call, dict):
+            continue
+        raw_args = call.get("args")
+        decoded_args = _decode_antigravity_arg_value(raw_args)
+        command = None
+        if isinstance(decoded_args, dict):
+            command = (
+                decoded_args.get("CommandLine")
+                or decoded_args.get("command")
+                or decoded_args.get("cmd")
+            )
+        tool_uses.append(
+            {
+                "name": call.get("name"),
+                "arguments": decoded_args,
+                "command": command,
+            }
+        )
+    return tool_uses
+
+
+def _infer_antigravity_project(function_calls: list[dict[str, Any]], user_messages: list[str]) -> str | None:
+    """Infer workspace/project path from Antigravity tool calls or user prompts."""
+    repo_pattern = re.compile(r"(/[^\s\"']+?/(?:repos|projects)/(?:opensource/)?[A-Za-z0-9._-]+)")
+    for call in function_calls:
+        args = call.get("arguments")
+        if isinstance(args, dict):
+            for val in args.values():
+                if isinstance(val, str):
+                    match = repo_pattern.search(val)
+                    if match:
+                        return match.group(1)
+    for text in user_messages:
+        match = repo_pattern.search(text)
+        if match:
+            return match.group(1)
+    return None
+
+
 def list_session_files(source: str, since: datetime, until: datetime) -> list[tuple[str, Path, datetime]]:
-    """List Claude/Codex/Grok session files in descending modified-time order."""
+    """List Claude/Codex/Grok/Antigravity session files in descending modified-time order."""
     items: list[tuple[str, Path, datetime]] = []
 
     include_codex = source in {"codex", "both", "all"}
     include_claude = source in {"claude", "both", "all"}
     include_grok = source in {"grok", "all"}
+    include_antigravity = source in {"antigravity", "all"}
 
     if include_codex and CODEX_SESSIONS_DIR.exists():
         for path in CODEX_SESSIONS_DIR.rglob("rollout-*.jsonl"):
@@ -743,12 +966,24 @@ def list_session_files(source: str, since: datetime, until: datetime) -> list[tu
             if since <= mtime <= until:
                 items.append(("grok", path, mtime))
 
+    if include_antigravity and ANTIGRAVITY_BRAIN_DIR.exists():
+        for path in ANTIGRAVITY_BRAIN_DIR.glob("*/.system_generated/logs/transcript.jsonl"):
+            try:
+                stat = path.stat()
+            except (FileNotFoundError, OSError):
+                continue
+            mtime = datetime.fromtimestamp(stat.st_mtime, tz=timezone.utc)
+            if since <= mtime <= until:
+                items.append(("antigravity", path, mtime))
+
     items.sort(key=lambda item: item[2], reverse=True)
     return items
 
 
 def transcript_session_id(provider: str, path: Path) -> str:
     """Return a compact stable id for a transcript run."""
+    if provider == "antigravity" and len(path.parents) >= 3:
+        return f"antigravity:{path.parent.parent.parent.name}"
     return f"{provider}:{path.stem}"
 
 
@@ -764,6 +999,7 @@ def collect_session_data(provider: str, path: Path, mtime: datetime) -> dict[str
 
     seen_user = set()
     seen_assistant = set()
+    saw_antigravity_ts = False
 
     if provider == "grok":
         summary_path = path.with_name("summary.json")
@@ -847,6 +1083,29 @@ def collect_session_data(provider: str, path: Path, mtime: datetime) -> dict[str
 
                 function_calls.extend(extract_claude_tool_uses(entry))
 
+            elif provider == "antigravity":
+                if not saw_antigravity_ts and entry.get("created_at"):
+                    timestamp = parse_timestamp(entry.get("created_at"), timestamp)
+                    saw_antigravity_ts = True
+
+                text = extract_antigravity_user_text(entry)
+                if text:
+                    cleaned = normalize_user_message(text)
+                    if cleaned and cleaned not in seen_user:
+                        seen_user.add(cleaned)
+                        user_messages.append(cleaned)
+
+                text = extract_antigravity_assistant_text(entry)
+                if text and text not in seen_assistant:
+                    seen_assistant.add(text)
+                    assistant_messages.append(text)
+
+                calls = extract_antigravity_tool_calls(entry)
+                function_calls.extend(calls)
+
+                if entry.get("type") == "PLANNER_RESPONSE" and text and not calls:
+                    task_complete = True
+
             else:
                 text = extract_grok_text(entry, "user")
                 if text:
@@ -861,6 +1120,9 @@ def collect_session_data(provider: str, path: Path, mtime: datetime) -> dict[str
                     assistant_messages.append(text)
 
                 function_calls.extend(extract_grok_tool_uses(entry))
+
+    if provider == "antigravity" and not project:
+        project = _infer_antigravity_project(function_calls, user_messages)
 
     return {
         "provider": provider,
@@ -890,6 +1152,8 @@ def parse_normalized_session(
     tool_counts: Counter[str] = Counter()
     touched_paths: list[str] = []
     matched_on: set[str] = set()
+    ack_modes: list[str] = []
+    seen_ack_modes: set[str] = set()
     seen_paths = set()
     provider = session["provider"]
     user_messages = session["user_messages"]
@@ -908,6 +1172,10 @@ def parse_normalized_session(
     for text in assistant_messages:
         if is_assistant_ack(text, skill):
             matched_on.add("assistant_ack")
+            mode = extract_assistant_ack_mode(text, skill)
+            if mode and mode not in seen_ack_modes:
+                seen_ack_modes.add(mode)
+                ack_modes.append(mode)
         if is_checkpoint_message(text):
             checkpoint_messages.append(truncate(text))
 
@@ -954,6 +1222,8 @@ def parse_normalized_session(
             (truncate(msg, 500) for msg in assistant_messages if is_assistant_ack(msg, skill)),
             None,
         ),
+        "ack_mode": ack_modes[0] if ack_modes else None,
+        "ack_modes": ack_modes,
         "validation_commands": validation_commands,
         "checkpoint_messages": checkpoint_messages[:5],
         "user_corrections": correction_messages[:5],
@@ -991,6 +1261,8 @@ def infer_project_from_path(provider: str, path: Path) -> str:
         return path.parent.name.replace("-", "/")[1:] if path.parent.name.startswith("-") else path.parent.name
     if provider == "grok":
         return unquote(path.parent.parent.name)
+    if provider == "antigravity":
+        return "antigravity"
     return "unknown"
 
 
@@ -1040,6 +1312,54 @@ def build_opportunities(
     return build_opportunities_from_candidates(family_candidates)
 
 
+def _detect_trigger_leak(
+    session: dict[str, Any],
+    parsed_target: dict[str, Any],
+    supersedes: list[str],
+) -> dict[str, Any] | None:
+    """Detect unhandled target triggers or legacy-predecessor trigger leaks."""
+    if parsed_target["match_score"] >= 2:
+        return None
+
+    target_miss = "user_trigger" in parsed_target["matched_on"]
+    leaked_predecessors: list[str] = []
+    predecessor_signals: dict[str, list[str]] = {}
+
+    for pred in supersedes:
+        signals: set[str] = set()
+        for text in session["user_messages"]:
+            if has_user_trigger(text, pred):
+                signals.add("user_trigger")
+                break
+        for text in session["assistant_messages"]:
+            if is_assistant_ack(text, pred):
+                signals.add("assistant_ack")
+                break
+        for call in session["function_calls"]:
+            if find_skill_path_hits(call.get("arguments"), pred):
+                signals.add("skill_path")
+                break
+        if signals:
+            leaked_predecessors.append(pred)
+            predecessor_signals[pred] = sorted(signals)
+
+    if not target_miss and not leaked_predecessors:
+        return None
+
+    return {
+        "provider": parsed_target["provider"],
+        "file": parsed_target["file"],
+        "session_id": parsed_target["session_id"],
+        "project": parsed_target["project"],
+        "timestamp": parsed_target["timestamp"],
+        "leak_kind": "legacy_trigger_leak" if leaked_predecessors else "target_trigger_miss",
+        "target_matched_on": parsed_target["matched_on"],
+        "leaked_predecessors": sorted(leaked_predecessors),
+        "predecessor_signals": predecessor_signals,
+        "user_request": parsed_target["user_request"],
+    }
+
+
 def scan_skill_invocations(
     skill: str,
     source: str = "both",
@@ -1047,12 +1367,15 @@ def scan_skill_invocations(
     until: datetime | None = None,
     limit: int = 50,
     validation_patterns: list[str] | None = None,
+    supersedes: list[str] | None = None,
 ) -> dict[str, Any]:
-    """Scan Claude/Codex/Grok logs for past invocations of a skill."""
+    """Scan Claude/Codex/Grok/Antigravity logs for past invocations and trigger leaks."""
     since = since or parse_date("month")
     until = until or datetime.now(timezone.utc)
+    normalized_supersedes = sorted({item for item in (supersedes or []) if item and item != skill})
 
     invocations: list[dict[str, Any]] = []
+    trigger_leaks: list[dict[str, Any]] = []
     sessions_scanned = 0
     providers = Counter()
     stems = Counter()
@@ -1062,7 +1385,7 @@ def scan_skill_invocations(
 
     for provider, path, mtime in list_session_files(source, since, until):
         sessions_scanned += 1
-        parsed_items: list[dict[str, Any]] = []
+        session_pairs: list[tuple[dict[str, Any], dict[str, Any]]] = []
         if provider == "grok":
             turn_data = collect_grok_turn_data(path, mtime)
             if turn_data:
@@ -1085,23 +1408,24 @@ def scan_skill_invocations(
                             set(parsed_turn["matched_on"]) | {"session_skill_context"}
                         )
                         parsed_turn["match_score"] = 2
-                    parsed_items.append(parsed_turn)
-        if not parsed_items:
-            parsed_items = [
-                parse_session(
-                    provider,
-                    path,
-                    mtime,
-                    skill,
-                    extra_validation_patterns=extra_validation_patterns,
-                )
-            ]
+                    session_pairs.append((turn, parsed_turn))
+        if not session_pairs:
+            raw_session = collect_session_data(provider, path, mtime)
+            parsed_single = parse_normalized_session(
+                raw_session,
+                skill,
+                extra_validation_patterns=extra_validation_patterns,
+            )
+            session_pairs = [(raw_session, parsed_single)]
 
-        for parsed in parsed_items:
+        for raw_session, parsed in session_pairs:
             parsed_timestamp = parse_timestamp(parsed.get("timestamp"), mtime)
             if provider == "grok" and (parsed_timestamp < since or parsed_timestamp > until):
                 continue
             if parsed["match_score"] < 2:
+                leak = _detect_trigger_leak(raw_session, parsed, normalized_supersedes)
+                if leak is not None:
+                    trigger_leaks.append(leak)
                 continue
             invocations.append(parsed)
             providers[provider] += 1
@@ -1111,7 +1435,9 @@ def scan_skill_invocations(
 
     invocations.sort(key=lambda item: item["timestamp"], reverse=True)
     invocations = invocations[:limit]
+    trigger_leaks.sort(key=lambda item: item["timestamp"], reverse=True)
     providers = Counter(item["provider"] for item in invocations)
+    ack_mode_counts = Counter(item["ack_mode"] for item in invocations if item.get("ack_mode"))
     stems = Counter()
     tools = Counter()
     provider_tools = defaultdict(Counter)
@@ -1121,6 +1447,8 @@ def scan_skill_invocations(
         provider_tools[item["provider"]].update(item["tool_counts"])
     last_invoked_at = invocations[0]["timestamp"] if invocations else None
     total = len(invocations)
+    legacy_leaks_total = sum(1 for item in trigger_leaks if item["leak_kind"] == "legacy_trigger_leak")
+    target_misses_total = sum(1 for item in trigger_leaks if item["leak_kind"] == "target_trigger_miss")
 
     def rate(predicate: Any) -> float:
         if total == 0:
@@ -1139,6 +1467,10 @@ def scan_skill_invocations(
             "correction_rate": rate(lambda item: bool(item["user_corrections"])),
             "completion_rate": rate(lambda item: item["task_complete"]),
         },
+        "ack_modes": {mode: ack_mode_counts[mode] for mode in sorted(ack_mode_counts)},
+        "trigger_leaks_found": len(trigger_leaks),
+        "legacy_trigger_leaks_found": legacy_leaks_total,
+        "target_trigger_misses_found": target_misses_total,
         "top_command_stems": [
             {"stem": stem, "count": count}
             for stem, count in sorted(stems.items(), key=lambda item: (-item[1], item[0]))[:8]
@@ -1165,16 +1497,19 @@ def scan_skill_invocations(
 
     report = {
         "skill": skill,
+        "supersedes": normalized_supersedes,
         "generated_at": generated_at,
         "source": source,
         "since": since.isoformat(),
         "until": until.isoformat(),
         "sessions_scanned": sessions_scanned,
         "invocations_found": total,
+        "trigger_leaks_found": len(trigger_leaks),
         "last_invoked_at": last_invoked_at,
         "summary": summary,
         "tool_counts": tool_count_rows,
         "invocations": invocations,
+        "trigger_leaks": trigger_leaks[:limit],
         "fact_bundle": fact_bundle,
         "family_candidates": family_candidates,
         "llm_interpretation_packet": llm_interpretation_packet,
@@ -1267,10 +1602,17 @@ def write_marker(report: dict[str, Any]) -> Path:
     return marker_path
 
 
-def load_history(skill: str | None = None) -> list[dict[str, Any]]:
-    """Load persisted skill review history."""
+def load_history(
+    skill: str | None = None,
+    skills: set[str] | list[str] | tuple[str, ...] | None = None,
+) -> list[dict[str, Any]]:
+    """Load persisted skill review history for one skill or a lineage skill set."""
     if not REVIEW_HISTORY_FILE.exists():
         return []
+
+    allowed_skills = set(skills) if skills is not None else None
+    if skill and allowed_skills is not None:
+        allowed_skills.add(skill)
 
     records = []
     with open(REVIEW_HISTORY_FILE, "r") as handle:
@@ -1281,7 +1623,11 @@ def load_history(skill: str | None = None) -> list[dict[str, Any]]:
                 record = json.loads(line)
             except json.JSONDecodeError:
                 continue
-            if skill and record.get("skill") != skill:
+            rec_skill = record.get("skill")
+            if allowed_skills is not None:
+                if rec_skill not in allowed_skills:
+                    continue
+            elif skill and rec_skill != skill:
                 continue
             records.append(record)
     return records

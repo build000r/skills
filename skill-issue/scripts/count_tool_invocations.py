@@ -23,7 +23,7 @@ def main() -> None:
     )
     parser.add_argument(
         "--source",
-        choices=("claude", "codex", "both", "all"),
+        choices=("claude", "codex", "grok", "antigravity", "both", "all"),
         default="both",
         help="Which transcript source(s) to scan",
     )

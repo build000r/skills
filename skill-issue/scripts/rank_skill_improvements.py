@@ -125,7 +125,7 @@ def main() -> int:
         help="Comma-separated skills to review after the portfolio scan.",
     )
     parser.add_argument("--since", default="month", help="Review window, e.g. week or month.")
-    parser.add_argument("--source", default="both", choices=("claude", "codex", "both", "all"))
+    parser.add_argument("--source", default="both", choices=("claude", "codex", "grok", "antigravity", "both", "all"))
     parser.add_argument("--limit", type=int, default=50, help="Per-skill invocation limit.")
     parser.add_argument("--portfolio-limit", type=int, default=200, help="Portfolio session limit.")
     parser.add_argument("--top", type=int, default=5, help="Rows to include from each ranked table.")
@@ -188,6 +188,8 @@ def main() -> int:
                     skill,
                     "--source",
                     args.source,
+                    "--since",
+                    args.since,
                     "--limit",
                     str(args.limit),
                     "--no-marker",

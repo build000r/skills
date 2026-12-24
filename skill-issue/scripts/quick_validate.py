@@ -151,6 +151,7 @@ def validate_skill(skill_path, strict=False):
         'allowed-tools',
         'metadata',
         'depends_on',
+        'supersedes',
         'disable-model-invocation',
     }
 
@@ -178,6 +179,25 @@ def validate_skill(skill_path, strict=False):
             return False, "'depends_on' must be a YAML list of skill id strings"
         if not all(_is_skill_id(dep) for dep in depends_on):
             return False, "'depends_on' entries must be non-empty hyphen-case skill id strings"
+
+    supersedes = frontmatter.get('supersedes')
+    if supersedes is not None:
+        if not isinstance(supersedes, list) or not all(isinstance(item, str) for item in supersedes):
+            return False, "'supersedes' must be a YAML list of skill id strings"
+        if not all(_is_skill_id(item) for item in supersedes):
+            return False, "'supersedes' entries must be non-empty hyphen-case skill id strings"
+        if isinstance(frontmatter.get('name'), str) and frontmatter['name'].strip() in supersedes:
+            return False, "'supersedes' must not include the skill's own name"
+
+    metadata = frontmatter.get('metadata')
+    if isinstance(metadata, dict) and metadata.get('supersedes') is not None:
+        meta_sup = metadata['supersedes']
+        if not isinstance(meta_sup, list) or not all(isinstance(item, str) for item in meta_sup):
+            return False, "'metadata.supersedes' must be a YAML list of skill id strings"
+        if not all(_is_skill_id(item) for item in meta_sup):
+            return False, "'metadata.supersedes' entries must be non-empty hyphen-case skill id strings"
+        if isinstance(frontmatter.get('name'), str) and frontmatter['name'].strip() in meta_sup:
+            return False, "'metadata.supersedes' must not include the skill's own name"
 
     # Extract name for validation
     name = frontmatter.get('name', '')

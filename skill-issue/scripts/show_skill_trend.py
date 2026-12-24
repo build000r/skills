@@ -12,7 +12,7 @@ import argparse
 import csv
 from io import StringIO
 
-from lib.skill_review import aggregate_history_by_week, load_history
+from lib.skill_review import aggregate_history_by_week, load_history, load_skill_supersedes
 
 SPARK_CHARS = "▁▂▃▄▅▆▇█"
 METRIC_ORDER = (
@@ -109,15 +109,34 @@ def main() -> None:
     parser.add_argument("--skill", required=True, help="Skill name to chart")
     parser.add_argument("--weeks", type=int, default=8, help="Number of weeks to show")
     parser.add_argument("--csv", action="store_true", help="Output CSV instead of markdown")
+    parser.add_argument(
+        "--include-lineage",
+        action="store_true",
+        help="Include persisted review history from predecessor skills declared in `supersedes:`",
+    )
+    parser.add_argument(
+        "--supersedes",
+        action="append",
+        default=[],
+        help="Explicit predecessor skill IDs (comma-separated or repeatable) to include with --include-lineage",
+    )
     args = parser.parse_args()
 
-    records = load_history(args.skill)
+    if args.include_lineage or args.supersedes:
+        explicit = [item.strip() for raw in args.supersedes for item in raw.split(",") if item.strip()]
+        predecessors = explicit or load_skill_supersedes(args.skill)
+        lineage_skills = [args.skill, *predecessors]
+        records = load_history(skills=lineage_skills)
+        label = f"{args.skill} (lineage: {', '.join(predecessors)})" if predecessors else args.skill
+    else:
+        records = load_history(args.skill)
+        label = args.skill
     aggregated = aggregate_history_by_week(records)
 
     if args.csv:
         print(render_csv(aggregated, args.weeks), end="")
     else:
-        print(render_markdown(args.skill, aggregated, args.weeks), end="")
+        print(render_markdown(label, aggregated, args.weeks), end="")
 
 
 if __name__ == "__main__":

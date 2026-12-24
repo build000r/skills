@@ -20,7 +20,14 @@ import json
 from datetime import datetime, timezone
 
 from lib.skill_evidence import generate_evidence_report
-from lib.skill_review import load_marker, parse_date, parse_timestamp, scan_skill_invocations, write_marker
+from lib.skill_review import (
+    load_marker,
+    load_skill_supersedes,
+    parse_date,
+    parse_timestamp,
+    scan_skill_invocations,
+    write_marker,
+)
 
 
 def resolve_since(skill: str, since_arg: str | None) -> tuple[datetime, str]:
@@ -47,9 +54,9 @@ def main() -> None:
     parser.add_argument("--skill", required=True, help="Skill name to review")
     parser.add_argument(
         "--source",
-        choices=("claude", "codex", "grok", "both", "all"),
+        choices=("claude", "codex", "grok", "antigravity", "both", "all"),
         default="both",
-        help="Which transcript source(s) to scan",
+        help="Which transcript source(s) to scan (all includes claude, codex, grok, antigravity)",
     )
     parser.add_argument(
         "--since",
@@ -68,6 +75,17 @@ def main() -> None:
         default=[],
         help="Additional case-insensitive regex that marks a command as validation (repeatable)",
     )
+    parser.add_argument(
+        "--supersedes",
+        action="append",
+        default=[],
+        help="Comma-separated or repeatable predecessor skill IDs for legacy-trigger leak tracking (auto-loaded from SKILL.md when omitted)",
+    )
+    parser.add_argument(
+        "--no-auto-supersedes",
+        action="store_true",
+        help="Do not auto-load `supersedes:` from the target skill's SKILL.md frontmatter",
+    )
     marker_options = parser.add_mutually_exclusive_group()
     marker_options.add_argument(
         "--write-marker",
@@ -84,14 +102,31 @@ def main() -> None:
     since, since_source = resolve_since(args.skill, args.since)
     until = parse_date(args.until) if args.until else datetime.now(timezone.utc)
 
-    report = scan_skill_invocations(
-        skill=args.skill,
-        source=args.source,
-        since=since,
-        until=until,
-        limit=args.limit,
-        validation_patterns=args.validation_pattern,
-    )
+    explicit_supersedes = [
+        item.strip()
+        for raw in args.supersedes
+        for item in raw.split(",")
+        if item.strip()
+    ]
+    if explicit_supersedes:
+        supersedes = explicit_supersedes
+    elif args.no_auto_supersedes:
+        supersedes = []
+    else:
+        supersedes = load_skill_supersedes(args.skill)
+
+    scan_kwargs: dict = {
+        "skill": args.skill,
+        "source": args.source,
+        "since": since,
+        "until": until,
+        "limit": args.limit,
+        "validation_patterns": args.validation_pattern,
+    }
+    if supersedes:
+        scan_kwargs["supersedes"] = supersedes
+
+    report = scan_skill_invocations(**scan_kwargs)
     report["since_source"] = since_source
     report["evidence_packets"] = generate_evidence_report(report)
 

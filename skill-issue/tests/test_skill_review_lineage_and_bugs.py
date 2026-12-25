@@ -349,6 +349,63 @@ class SkillReviewLineageAndBugFixTests(unittest.TestCase):
                 REVIEW_MODULE.REVIEW_HISTORY_FILE = orig
             self.assertEqual({row["skill"] for row in rows}, {"branch-triage", "git-hygiene"})
 
+    def test_antigravity_task_complete_tracks_final_turn_only(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            brain = Path(tmpdir) / "sess-incomplete" / ".system_generated" / "logs"
+            brain.mkdir(parents=True)
+            transcript = brain / "transcript.jsonl"
+            lines = [
+                {
+                    "type": "USER_INPUT",
+                    "source": "USER_EXPLICIT",
+                    "created_at": "2026-12-24T10:00:00Z",
+                    "content": "<USER_REQUEST>Use /git-hygiene to inspect stashes</USER_REQUEST>",
+                },
+                {
+                    "type": "PLANNER_RESPONSE",
+                    "created_at": "2026-12-24T10:00:05Z",
+                    "content": "Using git-hygiene (stash) — do you want inspection only?",
+                    "tool_calls": [],
+                },
+                {
+                    "type": "USER_INPUT",
+                    "source": "USER_EXPLICIT",
+                    "created_at": "2026-12-24T10:01:00Z",
+                    "content": "<USER_REQUEST>Yes, run the inspection now.</USER_REQUEST>",
+                },
+                {
+                    "type": "PLANNER_RESPONSE",
+                    "created_at": "2026-12-24T10:01:05Z",
+                    "content": "Running stash discovery now.",
+                    "tool_calls": [
+                        {
+                            "name": "run_command",
+                            "args": {"CommandLine": '"bash scripts/discover-stashes.sh /tmp/repo"'},
+                        }
+                    ],
+                },
+            ]
+            transcript.write_text("\n".join(json.dumps(row) for row in lines) + "\n", encoding="utf-8")
+            raw = REVIEW_MODULE.collect_session_data(
+                "antigravity", transcript, datetime(2026, 12, 24, 10, 2, tzinfo=timezone.utc)
+            )
+            self.assertFalse(raw["task_complete"])
+
+            # Appending a clean final text response with no pending tool calls flips task_complete True
+            lines.append(
+                {
+                    "type": "PLANNER_RESPONSE",
+                    "created_at": "2026-12-24T10:02:00Z",
+                    "content": "Found 0 stashes.",
+                    "tool_calls": [],
+                }
+            )
+            transcript.write_text("\n".join(json.dumps(row) for row in lines) + "\n", encoding="utf-8")
+            raw_done = REVIEW_MODULE.collect_session_data(
+                "antigravity", transcript, datetime(2026, 12, 24, 10, 2, tzinfo=timezone.utc)
+            )
+            self.assertTrue(raw_done["task_complete"])
+
 
 if __name__ == "__main__":
     unittest.main()

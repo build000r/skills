@@ -1000,6 +1000,7 @@ def collect_session_data(provider: str, path: Path, mtime: datetime) -> dict[str
     seen_user = set()
     seen_assistant = set()
     saw_antigravity_ts = False
+    last_antigravity_planner_complete: bool | None = None
 
     if provider == "grok":
         summary_path = path.with_name("summary.json")
@@ -1088,23 +1089,24 @@ def collect_session_data(provider: str, path: Path, mtime: datetime) -> dict[str
                     timestamp = parse_timestamp(entry.get("created_at"), timestamp)
                     saw_antigravity_ts = True
 
-                text = extract_antigravity_user_text(entry)
-                if text:
-                    cleaned = normalize_user_message(text)
+                user_text = extract_antigravity_user_text(entry)
+                if user_text:
+                    last_antigravity_planner_complete = False
+                    cleaned = normalize_user_message(user_text)
                     if cleaned and cleaned not in seen_user:
                         seen_user.add(cleaned)
                         user_messages.append(cleaned)
 
-                text = extract_antigravity_assistant_text(entry)
-                if text and text not in seen_assistant:
-                    seen_assistant.add(text)
-                    assistant_messages.append(text)
+                assistant_text = extract_antigravity_assistant_text(entry)
+                if assistant_text and assistant_text not in seen_assistant:
+                    seen_assistant.add(assistant_text)
+                    assistant_messages.append(assistant_text)
 
                 calls = extract_antigravity_tool_calls(entry)
                 function_calls.extend(calls)
 
-                if entry.get("type") == "PLANNER_RESPONSE" and text and not calls:
-                    task_complete = True
+                if entry.get("type") == "PLANNER_RESPONSE":
+                    last_antigravity_planner_complete = bool(assistant_text and not calls)
 
             else:
                 text = extract_grok_text(entry, "user")
@@ -1121,8 +1123,11 @@ def collect_session_data(provider: str, path: Path, mtime: datetime) -> dict[str
 
                 function_calls.extend(extract_grok_tool_uses(entry))
 
-    if provider == "antigravity" and not project:
-        project = _infer_antigravity_project(function_calls, user_messages)
+    if provider == "antigravity":
+        if last_antigravity_planner_complete is not None:
+            task_complete = last_antigravity_planner_complete
+        if not project:
+            project = _infer_antigravity_project(function_calls, user_messages)
 
     return {
         "provider": provider,

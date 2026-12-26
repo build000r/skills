@@ -114,6 +114,8 @@ Never include email, name, or other PII in analytics params.
 
 If the repo already has targeted make targets or xcodebuild invocations, use those instead of inventing new ones.
 
+Every simulator run follows the [simulator rules](references/verification-checklist.md#simulator-rules): few simulators, no parallel clones, always shut down, no window, and never on a simulator somebody else is using.
+
 Use [references/verification-checklist.md](references/verification-checklist.md) as the closeout checklist.
 
 ### 7. Preserve Release Gates

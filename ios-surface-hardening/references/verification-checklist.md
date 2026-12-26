@@ -25,6 +25,19 @@ Use this after the UI/analytics patch lands.
   `make acceptance-local`, `make ios-ui-test`, `make screenshots`, or
   `make ios-screenshots` when those are the repo-owned proof paths.
 
+## Simulator Rules
+
+- Test on a simulator made for tests, never on one that is already booted.
+  Somebody may be using it.
+- Pass `-parallel-testing-enabled NO -parallel-testing-worker-count 1 -maximum-parallel-testing-workers 1`
+  to every simulator `xcodebuild test`. Otherwise Xcode can boot hidden clones.
+- On a 24 GB Mac, keep at most 2 simulators booted, counting ones you did not
+  start. Keep to 1 while 4 GB or more is swapped out or less than 4.5 GB of RAM
+  is available.
+- Shut the test simulator down when the tests pass, fail, or are stopped. Leave it
+  booted only when asked (`KEEP_TEST_SIMULATORS=1`).
+- Open the Simulator window only when asked (`OPEN_SIMULATOR=1`).
+
 ## Visual Integrity Checks
 
 - Sign-in, sign-up, and home screens use the same card/chip/button language.

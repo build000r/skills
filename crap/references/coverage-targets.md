@@ -109,6 +109,9 @@ crap-swift-cobertura: ## Run Swift tests and emit Cobertura coverage for /crap
 	xcodebuild \
 	  -scheme {scheme} \
 	  -destination '{destination}' \
+	  -parallel-testing-enabled NO \
+	  -parallel-testing-worker-count 1 \
+	  -maximum-parallel-testing-workers 1 \
 	  -resultBundlePath build/test.xcresult \
 	  -enableCodeCoverage YES \
 	  test
@@ -119,7 +122,11 @@ Typical placeholders:
 
 - `{scheme}` -> Xcode scheme (e.g., `MyApp`)
 - `{destination}` -> simulator destination, e.g.
-  `platform=iOS Simulator,name=iPhone 16`
+  `platform=iOS Simulator,name=MyApp-Tests`
+
+Use a simulator made for tests, not one somebody has open, and shut it down when
+the tests end. If the repo's normal test lane already does this, reuse its
+wrapper. The three `parallel` flags stop Xcode from booting hidden clones.
 
 Expected artifact: `coverage.xml` at the repo root (Cobertura format).
 

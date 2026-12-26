@@ -84,6 +84,36 @@ class SelfReleaseContractTests(unittest.TestCase):
     def test_main_skill_stays_within_progressive_disclosure_limit(self) -> None:
         self.assertLessEqual(len(SKILL.splitlines()), 500)
 
+    def test_landing_queue_and_batching_contract_is_wired_and_public_safe(self) -> None:
+        queue_ref = (DEPLOY_ROOT / "references" / "landing-queue-and-batching.md").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("references/landing-queue-and-batching.md", SKILL)
+        self.assertIn("## Landing Queue And Multi-Agent Batching", SKILL)
+        self.assertIn("MODE_QUEUE_SHARED_RUNNER", SKILL)
+        self.assertIn("Batching Priority Score", queue_ref)
+        self.assertIn("Never bypass a serialized shared runner", queue_ref)
+        for key in (
+            "queue.tool",
+            "queue.contract_path",
+            "queue.status_command",
+            "queue.submit_land_command",
+            "queue.submit_release_command",
+            "queue.shared_runner",
+            "queue.batch_window_minutes",
+        ):
+            self.assertIn(key, MODE_TEMPLATE)
+        for private_token in (
+            "sbp-queue",
+            "health-test-box-d3-v2",
+            "skillbox-portfolio-devbox",
+            "sweet-potato",
+            "htma_server",
+        ):
+            self.assertNotIn(private_token, SKILL)
+            self.assertNotIn(private_token, queue_ref)
+            self.assertNotIn(private_token, MODE_TEMPLATE)
+
 
 if __name__ == "__main__":
     unittest.main()

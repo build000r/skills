@@ -45,6 +45,18 @@ class SelectModeTests(unittest.TestCase):
                                         "transport": "registryless",
                                         "manifest_dir": "/var/tmp/api-service-release/manifests",
                                     },
+                                    "queue": {
+                                        "tool": "landing-queue",
+                                        "contract_path": "scripts/release/pipeline_contract.json",
+                                        "status_command": "landing-queue status --json",
+                                        "submit_land_command": "landing-queue submit --through stage2 --supersede",
+                                        "submit_release_command": "landing-queue submit --through verify --approve-release",
+                                        "default_through": "stage2",
+                                        "shared_runner": "shared-test-box",
+                                        "runner_isolation": "serialized-via-queue-no-direct-ssh",
+                                        "supersede_flag": "--supersede",
+                                        "batch_window_minutes": 15,
+                                    },
                                 }
                             },
                         },
@@ -77,6 +89,17 @@ class SelectModeTests(unittest.TestCase):
                 payload["MODE_RELEASE_MANIFEST_DIR"],
                 "/var/tmp/api-service-release/manifests",
             )
+            self.assertEqual(payload["MODE_QUEUE_TOOL"], "landing-queue")
+            self.assertEqual(
+                payload["MODE_QUEUE_CONTRACT_PATH"],
+                "scripts/release/pipeline_contract.json",
+            )
+            self.assertEqual(payload["MODE_QUEUE_SHARED_RUNNER"], "shared-test-box")
+            self.assertEqual(
+                payload["MODE_QUEUE_SUBMIT_LAND_COMMAND"],
+                "landing-queue submit --through stage2 --supersede",
+            )
+            self.assertEqual(payload["MODE_QUEUE_BATCH_WINDOW_MINUTES"], "15")
 
     def test_error_path_probes_legacy_sources_and_prints_valid_stub(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:

@@ -1,6 +1,6 @@
 ---
 name: deploy
-description: Deploy, rollback, debug, and operate Docker or VPS stacks, Pages or edge frontends, packages, and app-store releases using a skillbox client overlay. Complete project deployments across all declared machines unless the user narrows the target scope. Also design or migrate repo-owned local self-test and self-release paths that move avoidable build, test, and deploy work off paid GitHub Actions. Use when deploying code, updating all machines to the latest release, reducing Actions spend, creating a self-deploy or self-test path, checking health, reviewing logs, comparing env rollout plans, validating package publishing, or working in SSH dev environments where production constraints matter.
+description: Deploy, rollback, debug, and operate Docker or VPS stacks, Pages or edge frontends, packages, and app-store releases using a skillbox client overlay. Complete project deployments across all declared machines unless the user narrows the target scope. Also coordinate serialized landing queues, sibling-session batching, and repo-owned local self-test and self-release paths that move avoidable build, test, and deploy work off paid GitHub Actions. Use when deploying code, updating all machines to the latest release, queueing or batching landings across active agent sessions, reducing Actions spend, creating a self-deploy or self-test path, checking health, reviewing logs, comparing env rollout plans, validating package publishing, or working in SSH dev environments where production constraints matter.
 ---
 
 # Deploy
@@ -106,30 +106,20 @@ Anti-gaming: reject boilerplate compliance and false precision. Use workflow min
 Run this checklist before any irreversible step:
 
 1. Load overlay values and confirm the target environment. Before building or changing a target, read [all-target rollout](references/all-target-rollout.md) and record the complete declared target set, roles, platforms, and runtime expectations. Apply any explicit user target restriction.
-2. Identify the deploy surface:
-   - Docker/Compose service
-   - package publish
-   - app-store release
-   - Pages/edge frontend
-   - SSH dev environment
+2. Identify the deploy surface (`docker_compose`, `package_publish`, `app_store`, `pages_edge`, or `ssh_dev`).
 3. For a release, identify the overlay's canonical gate, release command, ref
    policy, artifact transport, manifest location, and rollback target.
-4. Compare the code change to the rollout shape:
-   - one-phase deploy
-   - two-phase deploy because env/schema/auth changes must land first
-5. Check current health and version before changing anything.
-6. Confirm the behavior proof and state proof you will use after the change.
-7. For browser-facing surfaces, identify the canonical production origin and
-   every first-party alias from the overlay before changing code or config.
-8. For browser API/auth flows, map every backend the browser calls, not only
-   the frontend host:
-   - frontend origins: canonical origin plus first-party aliases
-   - browser-called API/auth origins
-   - exact preflight route, method, and non-simple request headers
-   - callback, return, and checkout redirect allowlists that must match those
-     origins
-9. For login/auth facade releases, prove the public auth endpoints are still
-   unauthenticated at the frontdoor and that the browser bundle contains only
+4. Check the landing queue (`MODE_QUEUE_STATUS_COMMAND`), shared test runner
+   (`MODE_QUEUE_SHARED_RUNNER`), and active sibling sessions before queueing or
+   deploying; follow [landing queue and batching](references/landing-queue-and-batching.md).
+5. Compare the code change to one-phase vs. two-phase rollout (env, schema, or
+   auth changes land first), check current health/version, and confirm post-deploy
+   behavior and state proofs.
+6. For browser-facing API/auth flows, map every canonical frontend origin,
+   first-party alias, browser-called API/auth backend, exact `OPTIONS` preflight
+   route/method/headers, and callback/redirect allowlists from the overlay.
+7. For login/auth facade releases, prove public auth endpoints remain
+   unauthenticated at the frontdoor and browser bundles contain only
    browser-safe credentials.
 
 For auth, env, or schema changes, explicitly answer:
@@ -256,42 +246,37 @@ gate, command, ref policy, transport, and manifest locations.
 
 ### 2. Run the smallest credible diagnostic
 
-Pick the least invasive command that answers the user's question:
-
-- health endpoint checks
-- `docker ps` / `docker compose ps`
-- targeted logs
-- release manifest or fallback workflow status
-- package version inspection
-- auth identity checks such as `npx wrangler whoami`
-
-Do not jump straight to restarts or rollbacks when logs or health output would
-answer the question first.
+Pick the least invasive read-only check first (health endpoint, `docker compose ps`,
+targeted logs, landing-queue status, release manifest/fallback status, package
+version, or provider identity such as `npx wrangler whoami`). Do not jump to
+restarts or rollbacks when logs or health output answer the question first.
 
 ### 3. Execute the workflow branch
 
-Use the branch that matches the task:
-
-- local self-release design or Actions cutover
-- Docker/Compose deploy
-- Pages/edge deploy
-- rollback
-- env sync or auth drift
-- backup/restore
-- package or app-store publish
+Use the branch matching the task: local self-release or Actions cutover,
+landing-queue submission, Docker/Compose deploy, Pages/edge deploy, rollback,
+env/auth drift, backup/restore, or package/app-store publish.
 
 ### 4. Verify behavior and state
 
-Every deploy/debug run must end with:
+Every deploy/debug run must close with one behavior check, one state check, and
+(for a release) a manifest tied to the full SHA and exact artifact identity.
 
-- one behavior check
-- one state check
-- for a release, a manifest tied to the full SHA and exact artifact identity
+## Landing Queue And Multi-Agent Batching
 
-Examples:
+When the overlay declares `MODE_QUEUE_TOOL` or the repo owns
+`MODE_QUEUE_CONTRACT_PATH`, treat the landing queue as the serialization boundary:
 
-- Behavior: `curl "$MODE_HEALTH_URL"` returns `200`
-- State: running container/image tag/commit hash matches expected version
+- Inspect `MODE_QUEUE_STATUS_COMMAND`, active sibling sessions, and worktrees
+  before queueing, pushing, or touching a shared test runner.
+- Never bypass a serialized `MODE_QUEUE_SHARED_RUNNER` with direct SSH test runs
+  or container teardowns; direct runs race queue checkouts and database locks.
+- Default routine changes to `MODE_QUEUE_SUBMIT_LAND_COMMAND` (Stage 2 land);
+  run `MODE_QUEUE_SUBMIT_RELEASE_COMMAND` only with explicit release approval.
+- Use the batching priority score and hard triggers in
+  [references/landing-queue-and-batching.md](references/landing-queue-and-batching.md)
+  to decide ship-now vs. batch/supersede (`MODE_QUEUE_SUPERSEDE_FLAG`) and avoid
+  back-to-back full-suite runs when multiple slices are landing together.
 
 ## Required Closeout Verification Contract
 
@@ -478,6 +463,7 @@ Use the exact failure signature instead of generic “unauthorized” summaries:
 ## References
 
 - [references/mode-template.md](references/mode-template.md)
+- [references/landing-queue-and-batching.md](references/landing-queue-and-batching.md)
 - [references/architecture.md](references/architecture.md)
 - [references/self-release.md](references/self-release.md)
 - [references/troubleshooting.md](references/troubleshooting.md)
@@ -487,6 +473,7 @@ Use the exact failure signature instead of generic “unauthorized” summaries:
 
 - Never hardcode real hosts, domains, repo names, or server paths in tracked files.
 - Use overlay values for deployment-specific details.
+- Route gated landings through the declared landing queue; never bypass a serialized shared test runner.
 - Prefer repo-owned local self-release; hosted build/test/deploy is a measured exception.
 - Never remove the last working deploy trigger before a live local release proves credentials and target identity.
 - Never rebuild the production artifact on the production host.

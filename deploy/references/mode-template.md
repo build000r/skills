@@ -43,6 +43,18 @@ client:
             manifest_dir: /var/tmp/your-api-release/manifests
             remote_manifest_dir: /opt/your-api/releases
             break_glass_workflow: .github/workflows/deploy.yml
+          queue:
+            tool: landing-queue
+            contract_path: scripts/release/pipeline_contract.json
+            status_command: landing-queue status --json
+            submit_land_command: landing-queue submit --through stage2 --supersede
+            submit_release_command: landing-queue submit --through verify --approve-release
+            default_through: stage2
+            shared_runner: shared-test-box
+            runner_isolation: serialized-via-queue-no-direct-ssh
+            supersede_flag: --supersede
+            batch_window_minutes: 15
+            batch_guidance: Batch rapid follow-ups on the same branch with --supersede; land slices to main first and run one authorized release.
 
         frontend:
           repo_root: ~/repos/your-frontend
@@ -160,6 +172,12 @@ Common keys:
 - Optional browser API keys: `browser_cors.frontend_origins`,
   `browser_cors.api_origins`, `browser_cors.preflight_route`,
   `browser_cors.preflight_method`, `browser_cors.preflight_headers`
+- Optional landing-queue keys (per target or shared under `deploy.queue`,
+  emitted as `MODE_QUEUE_*`): `queue.tool`, `queue.contract_path`,
+  `queue.status_command`, `queue.submit_land_command`,
+  `queue.submit_release_command`, `queue.default_through`,
+  `queue.shared_runner`, `queue.runner_isolation`, `queue.supersede_flag`,
+  `queue.batch_window_minutes`, `queue.batch_guidance`
 
 Selection rules:
 

@@ -99,12 +99,22 @@ ft send <PANE_ID> "<text>" --no-newline
 
 If a send is policy-gated for approval, inspect the reason with `ft why` or `ft approvals`; do not bypass policy checks.
 
-### 4b. Stamp sender pane ID and declare timer waits (deterministic cross-pane links)
+### 4b. Cross-pane links, Creep nesting (`waiting`), and dirty-repo coordination
 
-When coordinating across panes, leave an explicit machine-readable breadcrumb so Creep and `vtt` draw deterministic links without guessing:
+Creep builds its pane graph deterministically: passive `ft get-text` reads never create links, and `[from pane ...]` handoffs only draw hover wires — they do **not** nest/tuck a pane behind its upstream root:
 
-1. **Cross-pane sends:** Start any agent-to-agent prompt sent to another pane with `[from pane $WEZTERM_PANE]` (or `[Coordination from Pane $WEZTERM_PANE — <topic>]`).
-2. **Timer / watcher / subagent waits:** Whenever you set a timer or watcher waiting on another pane (instead of `ft robot wait-for`), declare the wait with `vtt link add --to <PANE_ID> --kind waiting --reason "<short reason>"` (defaults `--from` to `$WEZTERM_PANE`) and clear it when done with `vtt link remove --to <PANE_ID>`. On hosts without `vtt`, prefix the coordination note with `[waiting on pane <PANE_ID>]`.
+1. **Cross-pane sends (`handoff` wire):** Start any agent-to-agent prompt sent to another pane with `[from pane $WEZTERM_PANE]` (or `[from devbox pane $WEZTERM_PANE]` / `[from mac pane $WEZTERM_PANE]` across hosts).
+2. **Blocking waits (Creep nesting — `waiting` edge):**
+   - **Preferred:** Block with `ft robot wait-for <PANE_ID> ...` (or `ft-mac robot wait-for ...` cross-host); the relay detects live `wait-for` processes and nests the waiting pane automatically until it unblocks.
+   - **Timer / schedule / subagent waits:** Declare the wait explicitly so Creep nests this pane behind its upstream root:
+     ```bash
+     vtt link add --to <PANE_ID> --kind waiting --reason "<short reason>"
+     # Cross-host shorthand: --to devbox:<ID>, --to mac:<ID>, --to conference1:<ID>
+     # Clear early when done (also auto-clears on a new active turn or TTL, default 3600s; pass --ttl <secs> for longer waits):
+     vtt link remove --to <PANE_ID>
+     ```
+     Do **not** write `[waiting on pane ...]` as a self-note or chat reply — Creep ignores raw scrollback and never parses self-notes. Never add a `waiting` link for passive reads (`ft get-text`); a false `waiting` edge hides a pane that actually needs the operator.
+3. **Sibling panes in the same dirty repo:** Before editing a repo where another pane has active work or uncommitted diffs, check its state (`ft get-text <PANE_ID> --tail 40`). If a sibling is actively writing to overlapping files, coordinate via `ft robot send` + `wait-for` / `vtt link add --kind waiting`, or isolate in a separate git worktree; only layer directly onto the shared checkout when sibling panes are confirmed idle/handed off and non-conflicting.
 
 ### 5. Recover wedged or rate-limited panes
 
@@ -148,7 +158,7 @@ Before claiming a swarm or pane operation complete:
 1. Verify live pane topology and ownership with `ft robot state` (confirm expected `pane_id`, `domain`, and `cwd`).
 2. Confirm every submitted prompt was accepted (`--verify-submit` receipt or observed state change in `ft get-text <PANE_ID>` / `ft robot events`).
 3. Confirm no unhandled failure/stuck events remain (`ft robot events --unhandled --limit 20` and `ft triage`).
-4. Release any exclusive reservations (`ft reservations`) and record durable findings or task status in Beads rather than leaving ad hoc summary files on disk.
+4. Release any exclusive reservations (`ft reservations`), clear any finished `vtt link` waits (`vtt link remove --to <PANE_ID>`), and record durable findings or task status in Beads rather than leaving ad hoc summary files on disk.
 
 ```bash
 ft --version

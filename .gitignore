@@ -52,3 +52,5 @@ broadcast-verify/
 # repo-local private skill activations are generated locally
 .claude/skills/*
 .codex/skills/*
+# br doctor per-run artifacts
+.doctor/

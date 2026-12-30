@@ -45,7 +45,10 @@ class AcceptanceTests(unittest.TestCase):
             def worker(**kwargs):
                 observed.append(kwargs)
                 if kwargs["worker"] in {"audit", "re-review"}:
-                    Path(kwargs["report_path"]).write_text(reports.pop(0))
+                    report_path = Path(kwargs["report_path"])
+                    tmp_path = report_path.with_suffix(".tmp")
+                    tmp_path.write_text(reports.pop(0), encoding="utf-8")
+                    tmp_path.replace(report_path)
                 return 0
             with mock.patch.object(LOOP.launcher, "discover_modes", return_value={}), \
                  mock.patch.object(LOOP.launcher, "detect_mode", return_value=mode), \

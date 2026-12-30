@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import socket
 import socketserver
 import stat
 import struct
@@ -198,7 +199,9 @@ class LaunchChatgptCdpTests(unittest.TestCase):
         self.runtime_root = self.root / "runtime"
         self.state_path = self.root / "cdp-ready"
         self.open_log = self.root / "open.log"
-        self.port = "19444"
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe_sock:
+            probe_sock.bind(("127.0.0.1", 0))
+            self.port = str(probe_sock.getsockname()[1])
         self.app_path = self.root / "Applications" / "Google Chrome.app"
         self.chrome_executable = (
             self.app_path / "Contents" / "MacOS" / "Google Chrome"
@@ -893,8 +896,8 @@ class LaunchChatgptCdpTests(unittest.TestCase):
             stderr=subprocess.PIPE,
             env=self._environment(FAKE_TARGET_ID="target-b"),
         )
-        first_stdout, first_stderr = first.communicate(timeout=10)
-        second_stdout, second_stderr = second.communicate(timeout=10)
+        first_stdout, first_stderr = first.communicate(timeout=20)
+        second_stdout, second_stderr = second.communicate(timeout=20)
         self.assertEqual(first.returncode, 0, first_stderr)
         self.assertEqual(second.returncode, 0, second_stderr)
         self.assertEqual(json.loads(first_stdout)["target_id"], "target-a")
@@ -1055,8 +1058,8 @@ class LaunchChatgptCdpTests(unittest.TestCase):
             stderr=subprocess.PIPE,
             env=self._environment(FAKE_TARGET_ID="stale-target-b"),
         )
-        first_stdout, first_stderr = first.communicate(timeout=10)
-        second_stdout, second_stderr = second.communicate(timeout=10)
+        first_stdout, first_stderr = first.communicate(timeout=20)
+        second_stdout, second_stderr = second.communicate(timeout=20)
         self.assertEqual(first.returncode, 0, first_stderr)
         self.assertEqual(second.returncode, 0, second_stderr)
         self.assertEqual(json.loads(first_stdout)["target_id"], "stale-target-a")

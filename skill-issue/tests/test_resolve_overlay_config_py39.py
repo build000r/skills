@@ -168,13 +168,34 @@ def test_resolver_runs_under_python39(tmp_path: Path) -> None:
     py39 = find_python39()
     if py39 is None:
         pytest.skip("no Python 3.9 interpreter on this machine")
-    result = subprocess.run(
-        [py39, str(RESOLVER), "--section", "oracle", "--cwd", str(tmp_path), "--format", "env"],
-        text=True,
+    env = dict(os.environ)
+    has_yaml = subprocess.run(
+        [py39, "-c", "import yaml"],
         capture_output=True,
         check=False,
     )
-    # tmp_path matches no overlay, so this is the documented no-op: exit 0,
+    if has_yaml.returncode != 0:
+        # Bare Python 3.9 on Linux hosts may lack PyYAML; supply a minimal stub
+        # so the real 3.9 interpreter still imports and executes the resolver
+        # (proving no PEP-604 runtime TypeError on 3.9).
+        stub_dir = tmp_path / "py39_stubs"
+        stub_dir.mkdir()
+        (stub_dir / "yaml.py").write_text(
+            "def safe_load(text):\n    return {}\n",
+            encoding="utf-8",
+        )
+        prev = env.get("PYTHONPATH", "")
+        env["PYTHONPATH"] = f"{stub_dir}{os.pathsep}{prev}" if prev else str(stub_dir)
+    target_cwd = tmp_path / "empty_cwd"
+    target_cwd.mkdir()
+    result = subprocess.run(
+        [py39, str(RESOLVER), "--section", "oracle", "--cwd", str(target_cwd), "--format", "env"],
+        text=True,
+        capture_output=True,
+        check=False,
+        env=env,
+    )
+    # target_cwd matches no overlay, so this is the documented no-op: exit 0,
     # nothing emitted. What matters is that it did not die at import.
     assert result.returncode == 0, result.stderr
     assert "TypeError" not in result.stderr

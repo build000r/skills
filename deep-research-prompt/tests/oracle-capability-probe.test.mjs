@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
 import { lstat, readFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
@@ -35,7 +36,12 @@ function assertRejected(action, code) {
   });
 }
 
-test("live pinned Oracle proves capabilities and binds a private snapshot callback", async () => {
+const MACOS_HOMEBREW_ORACLE_SKIP =
+  process.platform !== "darwin" || !existsSync("/opt/homebrew/bin/oracle")
+    ? "requires macOS Homebrew /opt/homebrew/bin/oracle"
+    : false;
+
+test("live pinned Oracle proves capabilities and binds a private snapshot callback", { skip: MACOS_HOMEBREW_ORACLE_SKIP }, async () => {
   const expected = await manifest();
   assert.equal(expected.schema, ORACLE_CAPABILITY_PIN_SCHEMA);
   let ephemeralEntry;
@@ -125,7 +131,7 @@ test("live pinned Oracle proves capabilities and binds a private snapshot callba
   );
 });
 
-test("source drift fails before any capability can be claimed", async () => {
+test("source drift fails before any capability can be claimed", { skip: MACOS_HOMEBREW_ORACLE_SKIP }, async () => {
   const expected = await manifest();
   expected.files.browser_runner.sha256 = "f".repeat(64);
   await assertRejected(
@@ -137,7 +143,7 @@ test("source drift fails before any capability can be claimed", async () => {
   );
 });
 
-test("complete package-tree drift rejects the private snapshot before probes", async () => {
+test("complete package-tree drift rejects the private snapshot before probes", { skip: MACOS_HOMEBREW_ORACLE_SKIP }, async () => {
   const expected = await manifest();
   expected.package.tree.sha256 = "e".repeat(64);
   await assertRejected(

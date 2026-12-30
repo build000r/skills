@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import http from "node:http";
-import { mkdtemp, readFile, rm, stat, symlink } from "node:fs/promises";
+import { mkdtemp, readFile, realpath, rm, stat, symlink } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -301,8 +301,8 @@ test("client writes the caller-stamped file-backed result with mode 0600", async
   const server = http.createServer(handler);
   t.after(() => close(server));
   const localEndpoint = await listen(server);
-  const directory = await mkdtemp(
-    path.join(os.tmpdir(), "oracle-rpc-negative-"),
+  const directory = await realpath(
+    await mkdtemp(path.join(os.tmpdir(), "oracle-rpc-negative-")),
   );
   t.after(() => rm(directory, { recursive: true, force: true }));
   const resultPath = path.join(directory, "result.md");

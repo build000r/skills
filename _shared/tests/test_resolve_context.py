@@ -48,7 +48,7 @@ class ResolveContextTests(unittest.TestCase):
                     self.assertEqual(payload["client_id"], "sweet-potato")
                     self.assertEqual(payload["client_dir"], str(client_dir.resolve()))
                     self.assertEqual(Path(payload["client_dir"]) / "invocations",
-                                     client_dir / "invocations")
+                                     client_dir.resolve() / "invocations")
 
     def test_placeholder_cwd_match_expands_for_local_overlay_resolution(self) -> None:
         module = _load_module()

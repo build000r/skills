@@ -312,6 +312,10 @@ test("terminal transition wins atomically over a queued result write", async (t)
   const parent = await workspace(t);
   const root = path.join(parent, "runs");
   const { layout } = await createRunArtifacts(root, request());
+  let markAcquired;
+  const acquired = new Promise((resolvePromise) => {
+    markAcquired = resolvePromise;
+  });
   const cancellation = transitionReceiptFile(
     layout.receipt,
     {
@@ -327,9 +331,9 @@ test("terminal transition wins atomically over a queued result write", async (t)
         last_state: "created",
       },
     },
-    { postAcquireDelayMs: 100 },
+    { postAcquireDelayMs: 100, onAcquire: markAcquired },
   );
-  await new Promise((resolvePromise) => setTimeout(resolvePromise, 20));
+  await acquired;
   const lateWrite = writeRunResult(layout, "must not land");
   await cancellation;
   await assert.rejects(lateWrite, /receipt is terminal/);

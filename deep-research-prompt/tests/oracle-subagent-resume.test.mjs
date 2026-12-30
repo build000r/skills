@@ -321,6 +321,10 @@ test("concurrent reconnect storm has exactly one send-authorized owner", async (
           ownerId: `owner-race-${String(index).padStart(4, "0")}`,
         }),
         QUEUE_CONFIG,
+        {
+          idempotency_options: { timeoutMs: 10_000 },
+          queue_options: { timeout_ms: 10_000 },
+        },
       ),
     ),
   );

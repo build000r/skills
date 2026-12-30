@@ -1440,12 +1440,16 @@ async function acquireLock(
     timeoutMs = 5_000,
     pollMs = 20,
     postAcquireDelayMs = 0,
+    onAcquire = null,
   } = {},
   { createExclusive = false } = {},
 ) {
   requireInteger(timeoutMs, "lock timeoutMs");
   requireInteger(pollMs, "lock pollMs", 1);
   requireInteger(postAcquireDelayMs, "lock postAcquireDelayMs");
+  if (onAcquire !== null && typeof onAcquire !== "function") {
+    fail("lock onAcquire must be a function");
+  }
   const lockPath = `${receiptPath}.lock`;
   await assertCanonicalExistingPath(dirname(lockPath), "receipt lock parent");
   const flags =
@@ -1504,6 +1508,9 @@ while True:
     if (code === 75) fail("timed out waiting for receipt lock");
     if (code !== 0) fail("receipt lock helper failed closed");
     if (standardError) fail("receipt lock helper emitted diagnostics");
+    if (onAcquire) {
+      await onAcquire();
+    }
     if (postAcquireDelayMs > 0) {
       await new Promise((resolvePromise) =>
         setTimeout(resolvePromise, postAcquireDelayMs),

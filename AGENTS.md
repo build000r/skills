@@ -1,5 +1,15 @@
 <!-- br-agent-instructions-v1 -->
 
+## CI, Testing, and Landing Policy
+
+This repository uses a two-stage CI gate (`scripts/ci_gate.py`) shared across local runs and the server-side landing queue (`scripts/release/pipeline_contract.json`).
+
+- **Preview affected selection (no execution):** `make plan` (or `python3 scripts/ci_gate.py --stage stage1 --since origin/main --plan`)
+- **Stage 1 fast checks (<1 min):** `make check` — validates `scripts/release/quarantine.json`, Python/Node syntax, affected `quick_validate.py`, and affected small unit tests.
+- **Stage 2 full sharded suite (Python + Node + all `quick_validate`):** `make test` (reuses content-hashed per-unit cache across commits and entry points) or `make test-fresh` (force fresh execution).
+- **RTS & DORA telemetry:** `make benchmark-rts` (20-commit selection ratio) and `make metrics` (median/p95 durations & first-pass yield).
+- **Landing to `main`:** `main` is protected behind required status check `sbp-queue/skills`. Push work to a feature branch and land through the landing queue (`sbp-queue submit --branch <branch> --through stage2`) rather than pushing directly to `main`.
+
 ---
 
 ## Beads Workflow Integration

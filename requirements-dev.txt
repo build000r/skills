@@ -1,0 +1,6 @@
+# Pinned development and CI test dependencies for build000r/skills.
+# Keep versions aligned across local hosts and ephemeral GitHub Actions runners.
+pytest==8.4.2
+PyYAML==6.0.2
+lizard==1.21.3
+coverage==7.13.5

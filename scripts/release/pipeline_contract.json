@@ -1,0 +1,135 @@
+{
+  "schema_version": "pipeline-contract/v1",
+  "repo": "skills",
+  "quarantine_path": "scripts/release/quarantine.json",
+  "deploy_log_path": "~/.local/state/skillbox-pipeline/skills-deploy-log.jsonl",
+  "stages": [
+    {
+      "name": "stage1",
+      "description": "Fast commit checks: fail-closed quarantine validation, syntax checks, affected skill quick_validate, and affected small unit tests",
+      "mutates_external_state": false,
+      "budget_seconds": 60,
+      "steps": [
+        {
+          "id": "stage1-plan",
+          "label": "Preview Stage 1 affected RUN/REUSE plan",
+          "command": [
+            "{python}",
+            "{repo_root}/scripts/ci_gate.py",
+            "--stage",
+            "stage1",
+            "--since",
+            "origin/main",
+            "--plan"
+          ],
+          "timeout_seconds": 30,
+          "requires_host": "any"
+        },
+        {
+          "id": "stage1-fast",
+          "label": "Run Stage 1 fast commit checks (small tests and validators)",
+          "command": [
+            "{python}",
+            "{repo_root}/scripts/ci_gate.py",
+            "--stage",
+            "stage1",
+            "--since",
+            "origin/main",
+            "--workers",
+            "4"
+          ],
+          "timeout_seconds": 120,
+          "requires_host": "any"
+        }
+      ]
+    },
+    {
+      "name": "stage2",
+      "description": "Canonical sharded full suite across all skills (Python, Node, and quick_validate) with content-hashed result cache and headless guard",
+      "mutates_external_state": false,
+      "budget_seconds": 300,
+      "steps": [
+        {
+          "id": "stage2-plan",
+          "label": "Preview Stage 2 full-suite RUN/REUSE plan",
+          "command": [
+            "{python}",
+            "{repo_root}/scripts/ci_gate.py",
+            "--stage",
+            "stage2",
+            "--full",
+            "--plan"
+          ],
+          "timeout_seconds": 30,
+          "requires_host": "any"
+        },
+        {
+          "id": "stage2-full-sharded",
+          "label": "Run full sharded Python, Node, and quick_validate suite",
+          "command": [
+            "{python}",
+            "{repo_root}/scripts/ci_gate.py",
+            "--stage",
+            "stage2",
+            "--full",
+            "--workers",
+            "4"
+          ],
+          "timeout_seconds": 600,
+          "requires_host": "any"
+        }
+      ]
+    },
+    {
+      "name": "release",
+      "description": "Emit immutable content-addressed release manifest bound to verified Stage 2 proof without rebuilding",
+      "mutates_external_state": true,
+      "steps": [
+        {
+          "id": "release-manifest",
+          "label": "Write immutable SHA-256 release manifest for exact landed SHA",
+          "command": [
+            "{python}",
+            "{repo_root}/scripts/release/release_manifest.py",
+            "build",
+            "--repo-root",
+            "{repo_root}",
+            "--sha",
+            "{landed_sha}",
+            "--stage2-proof",
+            "{stage2_proof}"
+          ],
+          "timeout_seconds": 60,
+          "requires_host": "any"
+        }
+      ]
+    },
+    {
+      "name": "verify",
+      "description": "Read-only post-land digest verification against latest immutable release manifest",
+      "mutates_external_state": false,
+      "steps": [
+        {
+          "id": "verify-manifest",
+          "label": "Verify skill bundle SHA-256 digests match recorded release manifest",
+          "command": [
+            "bash",
+            "-lc",
+            "set -euo pipefail; \"{python}\" \"{repo_root}/scripts/release/release_manifest.py\" verify --repo-root \"{repo_root}\" --manifest \"$HOME/.local/state/skillbox-pipeline/skills-releases/latest.json\""
+          ],
+          "timeout_seconds": 60,
+          "requires_host": "any"
+        }
+      ]
+    }
+  ],
+  "queue": {
+    "github_repo": "build000r/skills",
+    "target_branch": "main",
+    "status_context": "sbp-queue/skills",
+    "use_ci_slot": true,
+    "stage2_runner": {
+      "mode": "local"
+    }
+  }
+}
